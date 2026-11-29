@@ -363,6 +363,9 @@ graph LR
   CA16 --> CA23
   CA09 --> CA23
   CA23 --> CA22
+  CA10 --> CA24[CA-24 CLI on core project]
+  CA13 --> CA24
+  CA24 --> CA22
   CA15 --> CA22[CA-22 Release MVP]
   CA17 --> CA22
   CA19 --> CA22
