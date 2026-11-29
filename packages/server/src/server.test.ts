@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer as createNetServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COOP_CONFIG_DIR_ENV, registerProject } from '@cooperationai/core';
 import { TOKEN_HEADER } from './security.js';
@@ -381,5 +381,179 @@ describe('live file watcher → SSE', () => {
     });
 
     expect(elapsedMs).toBeLessThan(1000);
+  });
+});
+
+describe('GitHub issues API and periodic import', () => {
+  function fakeGh(issues: unknown[]) {
+    const binDir = join(tempRoot, 'fake-gh-bin');
+    mkdirSync(binDir, { recursive: true });
+    const scriptPath = join(binDir, 'fake-gh.mjs');
+    writeFileSync(
+      scriptPath,
+      `const issues = ${JSON.stringify(issues)};
+const args = process.argv.slice(2);
+const idx = args.indexOf('--label');
+const label = idx >= 0 ? args[idx + 1] : '';
+const filtered = issues.filter((i) => (i.labels || []).some((l) => (typeof l === 'string' ? l : l.name) === label));
+process.stdout.write(JSON.stringify(filtered));
+`,
+      'utf8',
+    );
+    if (process.platform === 'win32') {
+      writeFileSync(
+        join(binDir, 'gh.cmd'),
+        `@echo off\r\n"${process.execPath}" "${scriptPath}" %*\r\n`,
+        'utf8',
+      );
+    } else {
+      const shPath = join(binDir, 'gh');
+      writeFileSync(shPath, `#!/bin/sh\nexec "${process.execPath}" "${scriptPath}" "$@"\n`, 'utf8');
+      chmodSync(shPath, 0o755);
+    }
+    const basePath = process.env['PATH'] ?? process.env['Path'] ?? '';
+    return {
+      ...process.env,
+      PATH: `${binDir}${delimiter}${basePath}`,
+      Path: `${binDir}${delimiter}${basePath}`,
+    };
+  }
+
+  it('lists labelled issues, imports one and all idempotently, and requires the token for POST', async () => {
+    const ghEnv = fakeGh([
+      {
+        number: 51,
+        title: 'Support keyboard shortcuts',
+        body: 'Press ? to show shortcuts.',
+        url: 'https://github.com/example/demo/issues/51',
+        labels: [{ name: 'coop' }],
+        state: 'OPEN',
+      },
+      {
+        number: 52,
+        title: 'Export CSV',
+        body: 'Export tasks as CSV.',
+        url: 'https://github.com/example/demo/issues/52',
+        labels: [{ name: 'coop' }],
+        state: 'OPEN',
+      },
+    ]);
+    const srv = createServer({
+      registry: registryOpts(),
+      port: 0,
+      webDistDir,
+      ghEnv,
+      now: () => new Date('2026-11-29T12:00:00Z'),
+    });
+    servers.push(srv);
+    const { port, token } = await srv.start();
+
+    // Served index.html carries the per-run token meta tag.
+    const indexRes = await rawHttp({ port, path: '/' });
+    expect(indexRes.status).toBe(200);
+    expect(indexRes.body).toContain(`<meta name="coop-token" content="${token}" />`);
+
+    const list1 = await rawHttp({ port, path: '/api/v1/projects/demo/issues' });
+    expect(list1.status).toBe(200);
+    expect(JSON.parse(list1.body)).toMatchObject({
+      label: 'coop',
+      autoImportMinutes: 0,
+      issues: [
+        { number: 51, taskId: null },
+        { number: 52, taskId: null },
+      ],
+    });
+
+    // Unsafe label with shell metacharacters is refused with 400.
+    const badLabel = await rawHttp({
+      port,
+      path: `/api/v1/projects/demo/issues?label=${encodeURIComponent('x" & echo hacked>PWNED.txt & rem "')}`,
+    });
+    expect(badLabel.status).toBe(400);
+
+    // POST without token is refused.
+    const unauth = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/issues/import',
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ issueNumber: 51 }),
+    });
+    expect(unauth.status).toBe(401);
+
+    const authHeaders = {
+      'content-type': 'application/json',
+      [TOKEN_HEADER]: token,
+    };
+
+    // Import single issue #51.
+    const imp1 = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/issues/import',
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ issueNumber: 51 }),
+    });
+    expect(imp1.status).toBe(200);
+    const imp1Json = JSON.parse(imp1.body);
+    expect(imp1Json.importedCount).toBe(1);
+    expect(imp1Json.results[0]).toMatchObject({ issueNumber: 51, created: true });
+
+    // Import all: #51 skipped, #52 created.
+    const impAll = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/issues/import',
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({}),
+    });
+    expect(impAll.status).toBe(200);
+    const impAllJson = JSON.parse(impAll.body);
+    expect(impAllJson.importedCount).toBe(1);
+    expect(impAllJson.skippedCount).toBe(1);
+
+    // Listing now links both issues to their tasks.
+    const list2 = await rawHttp({ port, path: '/api/v1/projects/demo/issues' });
+    const list2Json = JSON.parse(list2.body);
+    expect(list2Json.issues.every((i: { taskId: string | null }) => i.taskId !== null)).toBe(true);
+  });
+
+  it('runs optional periodic import when autoImportMinutes > 0', async () => {
+    write(
+      projectDir,
+      '.coop/config.json',
+      JSON.stringify({ prefix: 'CA', issues: { label: 'coop', autoImportMinutes: 5 } }, null, 2),
+    );
+    const ghEnv = fakeGh([
+      {
+        number: 77,
+        title: 'Periodic imported issue',
+        body: 'Imported automatically.',
+        url: 'https://github.com/example/demo/issues/77',
+        labels: [{ name: 'coop' }],
+        state: 'OPEN',
+      },
+    ]);
+    const srv = createServer({
+      registry: registryOpts(),
+      port: 0,
+      webDistDir,
+      ghEnv,
+      issuePollIntervalMs: 30,
+      now: () => new Date('2026-11-29T12:00:00Z'),
+    });
+    servers.push(srv);
+    const { port } = await srv.start();
+
+    // Wait up to 2s for the periodic import tick to create the task.
+    const deadline = Date.now() + 2000;
+    let linkedTaskId: string | null = null;
+    while (Date.now() < deadline && !linkedTaskId) {
+      const res = await rawHttp({ port, path: '/api/v1/projects/demo/issues' });
+      const data = JSON.parse(res.body);
+      linkedTaskId = data.issues?.[0]?.taskId ?? null;
+      if (!linkedTaskId) await new Promise((r) => setTimeout(r, 40));
+    }
+    expect(linkedTaskId).not.toBeNull();
   });
 });

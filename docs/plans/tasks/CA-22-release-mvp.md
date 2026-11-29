@@ -11,7 +11,7 @@ author:
 author_family:
 reviewer:
 reviewer_family:
-depends_on: [CA-15, CA-17, CA-19, CA-21, CA-23]
+depends_on: [CA-15, CA-17, CA-19, CA-21, CA-23, CA-26]
 blocked_by: [Q2]
 files: [packages/cli/package.json, README.md, docs/guides/**]
 estimate: 1d

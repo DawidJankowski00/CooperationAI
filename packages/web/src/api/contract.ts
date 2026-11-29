@@ -154,6 +154,40 @@ export interface EditTaskPayload {
   body?: string;
 }
 
+export interface IssueItem {
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  labels: string[];
+  state: string;
+  author: string | null;
+  createdAt: string | null;
+  taskId: string | null;
+  taskStatus: TaskStatus | null;
+}
+
+export interface IssuesSnapshot {
+  projectName: string;
+  label: string;
+  autoImportMinutes: number;
+  issues: IssueItem[];
+  error?: string;
+  errorKind?: 'invalid_label' | 'not_installed' | 'failed';
+}
+
+export interface ImportIssuesResponse {
+  label: string;
+  importedCount: number;
+  skippedCount: number;
+  results: {
+    issueNumber: number;
+    taskId: string;
+    status: string;
+    created: boolean;
+  }[];
+}
+
 export interface ApiClient {
   listProjects(): Promise<ProjectSummary[]>;
   /** Null when the project is not registered. */
@@ -177,6 +211,13 @@ export interface ApiClient {
     payload: CreateTaskPayload,
   ): Promise<{ id: string; status: string }>;
   editTask(projectId: string, taskId: string, patch: EditTaskPayload): Promise<void>;
+  /** Null when the project is not registered. */
+  getIssues(projectId: string, label?: string): Promise<IssuesSnapshot | null>;
+  /** Imports one issue (when `issueNumber` is given) or all labelled issues. */
+  importIssues(
+    projectId: string,
+    options?: { label?: string; issueNumber?: number },
+  ): Promise<ImportIssuesResponse>;
   /** Subscribes to live server-sent events for a project; returns an unsubscribe function. */
   subscribeEvents(
     projectId: string,

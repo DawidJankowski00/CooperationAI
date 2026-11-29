@@ -4,7 +4,15 @@ import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { declareAgent, scopeChecklist, toolOf, type Actor } from '@cooperationai/core';
+import {
+  declareAgent,
+  findTaskForIssue,
+  importGitHubIssues,
+  listGitHubIssues,
+  scopeChecklist,
+  toolOf,
+  type Actor,
+} from '@cooperationai/core';
 import {
   ProjectStore,
   ServerActionError,
@@ -32,6 +40,10 @@ export interface ServerOptions extends ProjectStoreOptions {
   token?: string;
   /** Directory with the built web app (`packages/web/dist` by default when present). */
   webDistDir?: string | null;
+  /** Environment passed to `gh` CLI (defaults to `options.env ?? process.env`). */
+  ghEnv?: NodeJS.ProcessEnv;
+  /** Test override for the periodic issue import interval in milliseconds (only used when `autoImportMinutes > 0`). */
+  issuePollIntervalMs?: number;
   /** Clock function for deterministic tests. */
   now?: () => Date;
 }
@@ -101,6 +113,11 @@ const editTaskBody = z.object({
   depends_on: z.array(z.string()).optional(),
   files: z.array(z.string()).optional(),
   body: z.string().optional(),
+});
+
+const importIssuesBody = z.object({
+  label: z.string().min(1).optional(),
+  issueNumber: z.number().int().positive().optional(),
 });
 
 function defaultWebDistDir(): string | null {
@@ -599,6 +616,124 @@ export function createServer(options: ServerOptions = {}): CoopServer {
     },
   );
 
+  const ghEnv = options.ghEnv ?? process.env;
+  const issueTimers: ReturnType<typeof setInterval>[] = [];
+  const inFlightImports = new Set<Promise<void>>();
+  let closed = false;
+
+  app.get<{ Params: { id: string }; Querystring: { label?: string } }>(
+    '/api/v1/projects/:id/issues',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const label = request.query.label?.trim() || project.config.issues.label;
+      const listed = await listGitHubIssues(project.root, { label, env: ghEnv });
+      if (!listed.ok && listed.kind === 'invalid_label') {
+        return reply.code(400).send({ error: listed.reason });
+      }
+      const state = store.loadState(project);
+      const issues = listed.ok
+        ? listed.issues.map((issue) => {
+            const linked = findTaskForIssue(state.tasks, issue.number);
+            return {
+              ...issue,
+              taskId: linked?.id ?? null,
+              taskStatus: linked?.status ?? null,
+            };
+          })
+        : [];
+      return {
+        label,
+        autoImportMinutes: project.config.issues.autoImportMinutes,
+        issues,
+        ...(listed.ok ? {} : { error: listed.reason, errorKind: listed.kind }),
+      };
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/projects/:id/issues/import',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(importIssuesBody, request.body ?? {});
+      const label = body.label?.trim() || project.config.issues.label;
+      const listed = await listGitHubIssues(project.root, { label, env: ghEnv });
+      if (!listed.ok) {
+        throw new ServerActionError(listed.kind === 'invalid_label' ? 400 : 502, listed.reason);
+      }
+      const targets =
+        body.issueNumber !== undefined
+          ? listed.issues.filter((i) => i.number === body.issueNumber)
+          : listed.issues;
+      if (body.issueNumber !== undefined && targets.length === 0) {
+        throw new ServerActionError(
+          404,
+          `Issue #${body.issueNumber} with label "${label}" was not found.`,
+        );
+      }
+      const results = await importGitHubIssues(project, targets, now());
+      const importedCount = results.filter((r) => r.created).length;
+      if (importedCount > 0) {
+        hub.emit(project.id, 'task_changed', {
+          projectId: project.id,
+          at: now().toISOString(),
+        });
+      }
+      return {
+        label,
+        results,
+        importedCount,
+        skippedCount: results.length - importedCount,
+      };
+    },
+  );
+
+  const startPeriodicIssueImport = async () => {
+    const projects = await store.listProjects();
+    for (const summary of projects) {
+      const project = await store.getProject(summary.id);
+      if (!project || project.config.issues.autoImportMinutes <= 0) continue;
+      const intervalMs =
+        options.issuePollIntervalMs ?? project.config.issues.autoImportMinutes * 60_000;
+      let running = false;
+      const tick = async () => {
+        if (running || closed) return;
+        running = true;
+        const job = (async () => {
+          try {
+            const fresh = await store.getProject(project.id);
+            if (closed || !fresh || fresh.config.issues.autoImportMinutes <= 0) return;
+            const listed = await listGitHubIssues(fresh.root, {
+              label: fresh.config.issues.label,
+              env: ghEnv,
+            });
+            if (closed || !listed.ok || listed.issues.length === 0) return;
+            const results = await importGitHubIssues(fresh, listed.issues, now());
+            if (!closed && results.some((r) => r.created)) {
+              hub.emit(fresh.id, 'task_changed', {
+                projectId: fresh.id,
+                at: now().toISOString(),
+              });
+            }
+          } catch {
+            // Periodic background import never crashes the server.
+          } finally {
+            running = false;
+          }
+        })();
+        inFlightImports.add(job);
+        try {
+          await job;
+        } finally {
+          inFlightImports.delete(job);
+        }
+      };
+      const timer = setInterval(() => void tick(), intervalMs);
+      timer.unref?.();
+      issueTimers.push(timer);
+    }
+  };
   // Serve the built web app when available, with SPA fallback and per-run token injected into HTML.
   const webDist = options.webDistDir === undefined ? defaultWebDistDir() : options.webDistDir;
   if (webDist && existsSync(join(webDist, 'index.html'))) {
@@ -644,6 +779,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
           const actualPort =
             typeof address === 'object' && address !== null ? address.port : candidate;
           boundPort = actualPort;
+          await startPeriodicIssueImport();
           return {
             port: actualPort,
             url: `http://${LOOPBACK_HOST}:${actualPort}`,
@@ -658,6 +794,11 @@ export function createServer(options: ServerOptions = {}): CoopServer {
       throw new Error(`No free port found starting from ${preferredPort}.`);
     },
     async close() {
+      closed = true;
+      while (issueTimers.length) {
+        clearInterval(issueTimers.pop());
+      }
+      await Promise.allSettled([...inFlightImports]);
       hub.close();
       await app.close();
     },

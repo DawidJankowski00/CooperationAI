@@ -403,7 +403,8 @@ code {
 
 /* Task page & Dispatch (CA-09) */
 .task-header,
-.dispatch-header {
+.dispatch-header,
+.issues-header {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -415,6 +416,10 @@ code {
 .task-header h1,
 .dispatch-header h1 {
   margin: 4px 0 0;
+}
+
+.issues-header h1 {
+  margin: 0 0 4px;
 }
 
 .task-header-badges,
@@ -451,6 +456,19 @@ code {
   gap: 6px;
 }
 
+.issues-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.issues-filter {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
 .stack-form {
   display: flex;
   flex-direction: column;
@@ -469,6 +487,16 @@ code {
   padding: 6px 8px;
 }
 
+.issues-filter input {
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+  width: 120px;
+}
+
 .task-edit-panel {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -477,7 +505,8 @@ code {
   margin: 14px 0;
 }
 
-.task-status-msg {
+.task-status-msg,
+.issues-status {
   padding: 8px 12px;
   border-radius: 6px;
   background: var(--surface);
@@ -485,7 +514,8 @@ code {
 }
 
 .task-error-msg,
-.dispatch-warn-error {
+.dispatch-warn-error,
+.issues-error {
   padding: 8px 12px;
   border-radius: 6px;
   background: var(--surface);
@@ -610,5 +640,68 @@ code {
   border: 1px solid var(--line);
   border-radius: 6px;
   white-space: pre-wrap;
+  font-size: 13px;
+}
+
+.issue-list {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.issue-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.issue-card-main {
+  flex: 1;
+  min-width: 240px;
+}
+
+.issue-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.issue-ext-link {
+  font-size: 13px;
+}
+
+.issue-body {
+  margin: 6px 0;
+  font-size: 14px;
+}
+
+.issue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.issue-card-action {
+  display: flex;
+  align-items: center;
+}
+
+.issue-linked {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
   font-size: 13px;
 }

@@ -14,6 +14,9 @@ import {
   type DispatchSnapshot,
   type DispatchTask,
   type GraphData,
+  type ImportIssuesResponse,
+  type IssueItem,
+  type IssuesSnapshot,
   type ProgressSnapshot,
   type ProjectAbout,
   type ProjectBoard,
@@ -235,6 +238,38 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         'PATCH',
         `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`,
         patch,
+        fetcher,
+      );
+    },
+    async getIssues(projectId, label): Promise<IssuesSnapshot | null> {
+      const encoded = encodeURIComponent(projectId);
+      const query = label?.trim() ? `?label=${encodeURIComponent(label.trim())}` : '';
+      const [about, res] = await Promise.all([
+        getJson<ProjectAbout>(`/projects/${encoded}/about`, fetcher),
+        getJson<{
+          label: string;
+          autoImportMinutes: number;
+          issues: IssueItem[];
+          error?: string;
+          errorKind?: 'invalid_label' | 'not_installed' | 'failed';
+        }>(`/projects/${encoded}/issues${query}`, fetcher),
+      ]);
+      if (!about || !res) return null;
+      return {
+        projectName: about.name,
+        label: res.label,
+        autoImportMinutes: res.autoImportMinutes,
+        issues: res.issues,
+        ...(res.error ? { error: res.error } : {}),
+        ...(res.errorKind ? { errorKind: res.errorKind } : {}),
+      };
+    },
+    importIssues(projectId, options = {}): Promise<ImportIssuesResponse> {
+      const encoded = encodeURIComponent(projectId);
+      return mutateJson<ImportIssuesResponse>(
+        'POST',
+        `/projects/${encoded}/issues/import`,
+        options,
         fetcher,
       );
     },

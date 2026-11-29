@@ -1,0 +1,20 @@
+{
+  "prefix": "CA",
+  "tasksDir": "docs/plans/tasks",
+  "planFile": "docs/plans/00-main-plan.md",
+  "areas": [
+    "Foundation",
+    "Core",
+    "Server",
+    "Web app",
+    "CLI and connect",
+    "MCP and agents",
+    "Skills",
+    "GitHub",
+    "Release",
+    "Phase 2 — automation"
+  ],
+  "checks": ["pnpm check"],
+  "port": 4747,
+  "language": "en"
+}

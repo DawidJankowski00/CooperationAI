@@ -5,6 +5,8 @@ import {
   type DispatchSnapshot,
   type DispatchTask,
   type GraphData,
+  type ImportIssuesResponse,
+  type IssueItem,
   type ProgressSnapshot,
   type ProjectAbout,
   type TaskDetailSnapshot,
@@ -531,8 +533,56 @@ function buildInitialMockTasks(projectId: string): {
   return { tasks, bodies, events };
 }
 
+const INITIAL_MOCK_ISSUES: Record<string, IssueItem[]> = {
+  cooperationai: [
+    {
+      number: 42,
+      title: 'Add keyboard shortcuts help dialog',
+      body: 'Users want a `?` shortcut that lists available navigation keys.',
+      url: 'https://github.com/example/CooperationAI/issues/42',
+      labels: ['coop', 'ui'],
+      state: 'OPEN',
+      author: 'alice',
+      createdAt: '2026-11-28T10:00:00Z',
+      taskId: 'CA-02',
+      taskStatus: 'in_progress',
+    },
+    {
+      number: 43,
+      title: 'Export progress report to CSV',
+      body: 'Allow downloading task statuses and estimates as CSV from the Progress view.',
+      url: 'https://github.com/example/CooperationAI/issues/43',
+      labels: ['coop', 'export'],
+      state: 'OPEN',
+      author: 'bob',
+      createdAt: '2026-11-29T08:30:00Z',
+      taskId: null,
+      taskStatus: null,
+    },
+    {
+      number: 44,
+      title: 'Remember last selected label filter',
+      body: 'Keep the custom GitHub issue label filter in local storage.',
+      url: 'https://github.com/example/CooperationAI/issues/44',
+      labels: ['coop'],
+      state: 'OPEN',
+      author: 'carol',
+      createdAt: '2026-11-29T11:15:00Z',
+      taskId: null,
+      taskStatus: null,
+    },
+  ],
+  'demo-shop': [],
+};
+
 export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiClient {
   const stateByProject = new Map(projects.map((p) => [p.id, buildInitialMockTasks(p.id)]));
+  const issuesByProject = new Map<string, IssueItem[]>(
+    Object.entries(INITIAL_MOCK_ISSUES).map(([id, list]) => [
+      id,
+      list.map((item) => ({ ...item })),
+    ]),
+  );
   let nextMockId = 10;
 
   const findTask = (projectId: string, taskId: string) => {
@@ -610,11 +660,9 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
       task.reviewer_family = cleaned;
       store.events.get(task.id)?.push({
         at: new Date().toISOString(),
-        type: 'status_change',
+        type: 'note',
         actor: 'owner',
         task_id: task.id,
-        from: task.status,
-        to: task.status,
         note: cleaned ? `reviewer_family:${cleaned}` : 'reviewer_family:clear',
       });
       return Promise.resolve();
@@ -707,6 +755,52 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
       if (patch.files !== undefined) task.files = patch.files;
       if (patch.body !== undefined) store.bodies.set(task.id, patch.body);
       return Promise.resolve();
+    },
+    getIssues: (projectId, label) => {
+      const project = projects.find((p) => p.id === projectId);
+      if (!project) return Promise.resolve(null);
+      const activeLabel = label?.trim() || 'coop';
+      const all = issuesByProject.get(projectId) ?? [];
+      const filtered = all.filter((i) => i.labels.includes(activeLabel)).map((i) => ({ ...i }));
+      return Promise.resolve({
+        projectName: project.name,
+        label: activeLabel,
+        autoImportMinutes: 0,
+        issues: filtered,
+      });
+    },
+    importIssues: (projectId, options = {}): Promise<ImportIssuesResponse> => {
+      const activeLabel = options.label?.trim() || 'coop';
+      const all = issuesByProject.get(projectId) ?? [];
+      const targets = all.filter(
+        (i) =>
+          i.labels.includes(activeLabel) &&
+          (options.issueNumber === undefined || i.number === options.issueNumber),
+      );
+      const results: ImportIssuesResponse['results'] = [];
+      let importedCount = 0;
+      for (const issue of targets) {
+        if (issue.taskId) {
+          results.push({
+            issueNumber: issue.number,
+            taskId: issue.taskId,
+            status: issue.taskStatus ?? 'todo',
+            created: false,
+          });
+        } else {
+          const taskId = `CA-${String(nextMockId++).padStart(2, '0')}`;
+          issue.taskId = taskId;
+          issue.taskStatus = 'todo';
+          importedCount++;
+          results.push({ issueNumber: issue.number, taskId, status: 'todo', created: true });
+        }
+      }
+      return Promise.resolve({
+        label: activeLabel,
+        importedCount,
+        skippedCount: results.length - importedCount,
+        results,
+      });
     },
     subscribeEvents: () => () => undefined,
   };

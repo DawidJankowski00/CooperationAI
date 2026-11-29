@@ -15,8 +15,10 @@ Everything runs on your machine; nothing goes to a cloud service.
 
 ## Status
 
-Planning. Nothing is implemented yet.
+In development (MVP). CooperationAI tracks its own plan: this repository is connected to itself by [`.coop/config.json`](.coop/config.json), with the tasks in `docs/plans/tasks` and the owner questions in §16 of the main plan.
 
 - Plan: [docs/plans/00-main-plan.md](docs/plans/00-main-plan.md)
 - Tasks and workflow: [docs/plans/tasks/](docs/plans/tasks/README.md)
 - Rules for agents working on this repository: [AGENTS.md](AGENTS.md)
+- Progress page: http://127.0.0.1:4747 — run `pnpm build`, then `node packages/cli/dist/bin.js serve` in the repository root
+- Progress files: [.coop/PROGRESS.md](.coop/PROGRESS.md) and `.coop/PROGRESS.html`, generated (not committed) by `node packages/cli/dist/bin.js progress`
