@@ -37,6 +37,7 @@ One implementation of project loading, the workflow step and task creation: CA-1
 - [ ] `coop task new --as <agent>` follows the same rules as `coop_create_task` (definition of done required too)
 - [ ] `coop mcp [--project]` starts the MCP server of `@cooperationai/mcp` over stdio
 - [ ] From a task worktree the CLI gets the main checkout as a Windows path (the `C:/…` bug fixed in the core by CA-13)
+- [ ] Gemini's CA-11 nits: `coop connect --into <existing file>` gives a clean refusal instead of `ENOTDIR`; the "already registered" check compares paths case-insensitively only on Windows (as `registerProject` does)
 
 ## Definition of done (besides the common one)
 
