@@ -6,6 +6,7 @@ export * from './rules-copy.js';
 export * from './write.js';
 export * from './detect.js';
 export * from './doctor.js';
+export * from './skills/index.js';
 
 /** Package name, used by the workspace smoke tests. */
 export const packageName = '@cooperationai/adapters';
