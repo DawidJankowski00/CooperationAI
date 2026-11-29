@@ -44,6 +44,34 @@ const UNTRUSTED_NOTE =
 
 type Json = Record<string, unknown>;
 
+/**
+ * How a task's body leaves the server — the one place that decides it, for every tool. Our own
+ * tasks: in the text and as `body`. A task imported from an issue: never in the text (which the
+ * agent reads as instructions), only as `untrustedContent` with a note to read it as data.
+ */
+export function taskContent(
+  task: { origin: string; title: string },
+  body: string,
+): { text: string; data: Json } {
+  if (task.origin.startsWith('issue:')) {
+    return {
+      text: `\n\nThe task text comes from ${task.origin} and is in untrustedContent (its title in untrustedTitle). ${UNTRUSTED_NOTE}`,
+      data: { untrustedContent: body, untrustedTitle: task.title, untrustedNote: UNTRUSTED_NOTE },
+    };
+  }
+  return { text: `\n\n${body.trim()}`, data: { body } };
+}
+
+/** The front matter as tools return it: without the title of a task from an issue (see above). */
+export function publicTask<T extends { origin: string; title: string }>(
+  task: T,
+): Omit<T, 'title'> | T {
+  if (!task.origin.startsWith('issue:')) return task;
+  const rest: Partial<T> = { ...task };
+  delete rest.title;
+  return rest as Omit<T, 'title'>;
+}
+
 const ok = (text: string, data: Json): CallToolResult => ({
   content: [{ type: 'text', text }],
   structuredContent: data,
@@ -218,9 +246,10 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
       const state = loadProjectState(p);
       const rows = state.graph.uniqueTasks().map((t) => {
         const waits = state.graph.waits(t.id);
+        const fromOutside = t.origin.startsWith('issue:');
         return {
           id: t.id,
-          title: t.title,
+          ...(fromOutside ? { untrustedTitle: t.title, origin: t.origin } : { title: t.title }),
           kind: t.kind,
           state: state.graph.state(t.id),
           author: t.author,
@@ -238,7 +267,7 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
       const text = rows
         .map(
           (r) =>
-            `${r.id} ${r.state}${r.waits.length ? ` (waits for ${r.waits.join(', ')})` : ''} — ${r.title}`,
+            `${r.id} ${r.state}${r.waits.length ? ` (waits for ${r.waits.join(', ')})` : ''} — ${'title' in r ? r.title : `(title from ${r.origin}, in untrustedTitle)`}`,
         )
         .join('\n');
       return ok(
@@ -263,19 +292,15 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
     tool(async (args: { id: string }, p) => {
       const state = loadProjectState(p);
       const loaded = findLoadedTask(state, args.id);
-      const fromOutside = loaded.task.origin.startsWith('issue:');
-      return ok(
-        fromOutside
-          ? `${loaded.task.id} — ${loaded.task.title} (from ${loaded.task.origin}). ${UNTRUSTED_NOTE}`
-          : `${loaded.task.id} — ${loaded.task.title}\n\n${loaded.body.trim()}`,
-        {
-          task: loaded.task,
-          state: state.graph.state(loaded.task.id),
-          ...(fromOutside
-            ? { untrustedContent: loaded.body, untrustedNote: UNTRUSTED_NOTE }
-            : { body: loaded.body }),
-        },
-      );
+      const content = taskContent(loaded.task, loaded.body);
+      const heading = loaded.task.origin.startsWith('issue:')
+        ? loaded.task.id
+        : `${loaded.task.id} — ${loaded.task.title}`;
+      return ok(`${heading}${content.text}`, {
+        task: publicTask(loaded.task),
+        state: state.graph.state(loaded.task.id),
+        ...content.data,
+      });
     }),
   );
 
@@ -290,9 +315,10 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
     tool(async (args: { id: string }, p, agent) => {
       const result = await applyAction(p, args.id, { type: 'take' }, actor(agent), now());
       const loaded = findLoadedTask(loadProjectState(p), result.id);
+      const content = taskContent(loaded.task, loaded.body);
       return ok(
-        `You are the author of ${result.id}. Work on a branch in a worktree of your own, only on this task's scope; tick the scope items; prove every fix and guard by sabotage; run the project's checks; then call coop_submit_for_review with your log. Work you find outside the scope becomes a new task (coop_create_task).\n\n${loaded.body.trim()}`,
-        { ...result, task: loaded.task },
+        `You are the author of ${result.id}. Work on a branch in a worktree of your own, only on this task's scope; tick the scope items; prove every fix and guard by sabotage; run the project's checks; then call coop_submit_for_review with your log. Work you find outside the scope becomes a new task (coop_create_task).${content.text}`,
+        { ...result, task: publicTask(loaded.task), ...content.data },
       );
     }),
   );
@@ -327,9 +353,10 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
     tool(async (args: { id: string }, p, agent) => {
       const result = await applyAction(p, args.id, { type: 'take_review' }, actor(agent), now());
       const loaded = findLoadedTask(loadProjectState(p), result.id);
+      const content = taskContent(loaded.task, loaded.body);
       return ok(
-        `You review ${result.id}. Work in its worktree, change no code; check the scope, the definition of done and the rules; run the checks; repeat at least one sabotage and restore it. Then call coop_add_review. ${loaded.task.round >= 1 ? 'This is round 2: check only the answers to round 1.' : ''}\n\n${loaded.body.trim()}`,
-        { ...result, task: loaded.task },
+        `You review ${result.id}. Work in its worktree, change no code; check the scope, the definition of done and the rules; run the checks; repeat at least one sabotage and restore it. Then call coop_add_review. ${loaded.task.round >= 1 ? 'This is round 2: check only the answers to round 1.' : ''}${content.text}`,
+        { ...result, task: publicTask(loaded.task), ...content.data },
       );
     }),
   );
