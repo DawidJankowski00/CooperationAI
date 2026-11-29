@@ -2,6 +2,7 @@ import { parseArgs, type ParseArgsConfig } from 'node:util';
 import { ownerActor } from './actors.js';
 import { askOwner, createTask } from './authoring.js';
 import { boardRows, formatTable, mine } from './board.js';
+import { connectProject, formatReport } from './connect/connect.js';
 import { CliError, EXIT, type ExitCode, type Io } from './io.js';
 import { writeProgress } from './progress.js';
 import { loadState, openProject } from './project.js';
@@ -14,6 +15,10 @@ export const HELP = `coop — CooperationAI from the command line
 Usage: coop <command> [options]
 
 Owner
+  connect [folder | git URL]      connect a project: .coop/, git exclude, registry, stack
+          [--into <folder>]         where to clone a URL (required for a URL)
+          [--init-git]              run git init in a folder that is not a repository
+          [--prefix <XX>]           task id prefix of a new project (default from the name)
   board [--mine <agent>]          the tasks, READY marks what can be taken now
   progress                        write .coop/PROGRESS.md and .coop/PROGRESS.html
   serve [--open] [--port <n>]     show the progress page on http://127.0.0.1
@@ -58,6 +63,9 @@ const OPTIONS = {
   goal: { type: 'string' },
   parent: { type: 'string' },
   epic: { type: 'boolean' },
+  into: { type: 'string' },
+  'init-git': { type: 'boolean' },
+  prefix: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
 } satisfies ParseArgsConfig['options'];
 
@@ -85,6 +93,18 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
     }
     const print = (data: unknown, text: string) =>
       io.stdout(json ? `${JSON.stringify(data, null, 2)}\n` : text);
+    if (command === 'connect') {
+      const report = await connectProject({
+        cwd: io.cwd,
+        env: io.env,
+        ...(rest[0] ? { target: rest[0] } : {}),
+        ...(values.into ? { into: values.into } : {}),
+        ...(values['init-git'] ? { initGit: true } : {}),
+        ...(values.prefix ? { prefix: values.prefix } : {}),
+      });
+      print(report, formatReport(report));
+      return EXIT.ok;
+    }
     const project = await openProject(io.cwd, values.project);
     const agentActor = (): Actor & { kind: 'agent' } => {
       const agent = resolveAgent(values.as, values.family, io.env);
