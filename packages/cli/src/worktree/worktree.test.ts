@@ -73,6 +73,22 @@ describe('coop worktree', () => {
     expect(gitIn(report.path, 'status', '--porcelain')).toBe('');
   });
 
+  it('excludes a stub the main checkout did not need: the owner keeps an unversioned CLAUDE.md', async () => {
+    p = testProject();
+    p.write('CLAUDE.md', '# My local notes, never committed\n');
+    p.task('CA-07', { title: 'Progress view' });
+    await p.coop('connect');
+    // connect adds the managed block to the owner's file and does not exclude it.
+    expect(readFileSync(join(p.root, '.git', 'info', 'exclude'), 'utf8')).not.toContain(
+      '/CLAUDE.md',
+    );
+
+    const { out } = await p.coop('worktree', 'CA-07', '--json');
+    const report = JSON.parse(out) as { path: string; stubs: string[] };
+    expect(report.stubs).toContain('CLAUDE.md');
+    expect(gitIn(report.path, 'status', '--porcelain')).toBe('');
+  });
+
   it('refuses a branch with the task id, a bad name, an existing branch, a second worktree, an unknown task', async () => {
     p = testProject();
     p.task('CA-07', { title: 'Progress view' });
