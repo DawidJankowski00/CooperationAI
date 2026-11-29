@@ -1,10 +1,15 @@
-import type {
-  ApiClient,
-  GraphData,
-  ImportIssuesResponse,
-  IssueItem,
-  ProgressSnapshot,
-  ProjectAbout,
+import type { CoopEvent, TaskStatus } from '@cooperationai/core';
+import {
+  ApiError,
+  type ApiClient,
+  type DispatchSnapshot,
+  type DispatchTask,
+  type GraphData,
+  type ImportIssuesResponse,
+  type IssueItem,
+  type ProgressSnapshot,
+  type ProjectAbout,
+  type TaskDetailSnapshot,
 } from './contract.js';
 
 /** Example projects for development and the browser tests (`vite --mode mock`). */
@@ -389,6 +394,145 @@ function mockGraph(projectId: string): GraphData | null {
   };
 }
 
+const MOCK_FILES: Record<string, string[]> = {
+  'CA-01': ['packages/core/src/tasks/**'],
+  'CA-02': ['packages/core/src/graph/**'],
+  'CA-03': ['packages/core/src/agents/**'],
+  'CA-04': ['packages/core/src/config/**'],
+  'CA-05': ['packages/web/src/progress/**'],
+  'CA-06': ['packages/web/src/progress/**'],
+  'CA-07': ['packages/web/src/about/**'],
+};
+
+function buildInitialMockTasks(projectId: string): {
+  tasks: DispatchTask[];
+  bodies: Map<string, string>;
+  events: Map<string, CoopEvent[]>;
+} {
+  const progress = MOCK_PROGRESS[projectId];
+  if (!progress) return { tasks: [], bodies: new Map(), events: new Map() };
+  const tasks: DispatchTask[] = progress.board.tasks.map((t) => ({
+    id: t.id,
+    title: t.title,
+    area: t.area,
+    kind: t.kind,
+    parent: t.parent,
+    origin: t.origin ?? 'owner',
+    status: t.status,
+    assignee: t.assignee,
+    author: t.author,
+    author_family: t.author_family,
+    reviewer: t.reviewer,
+    reviewer_family: t.reviewer_family,
+    depends_on: MOCK_DEPENDS[t.id] ?? [],
+    blocked_by: t.waits.questions,
+    files: MOCK_FILES[t.id] ?? [],
+    estimate: t.estimate,
+    branch:
+      t.status === 'in_progress' || t.status === 'review' ? `feat/${t.id.toLowerCase()}` : null,
+    worktree:
+      t.status === 'in_progress' || t.status === 'review'
+        ? `C:\\dev\\CooperationAI-wt\\${t.id}`
+        : null,
+    round: t.round,
+    merged: t.merged,
+    issue: null,
+    blocked_reason: t.blocked_reason ?? null,
+    state: t.state,
+    waits: t.waits,
+  }));
+
+  if (projectId === 'cooperationai') {
+    tasks.push(
+      {
+        id: 'CA-08',
+        title: 'Task editor panel',
+        area: 'Web app',
+        kind: 'task',
+        parent: null,
+        origin: 'owner',
+        status: 'todo',
+        assignee: null,
+        author: null,
+        author_family: null,
+        reviewer: null,
+        reviewer_family: null,
+        depends_on: ['CA-01'],
+        blocked_by: [],
+        files: ['packages/web/src/shared/**'],
+        estimate: '1d',
+        branch: null,
+        worktree: null,
+        round: 0,
+        merged: null,
+        issue: null,
+        blocked_reason: null,
+        state: 'ready',
+        waits: { tasks: [], questions: [] },
+      },
+      {
+        id: 'CA-09',
+        title: 'Shared toolbar controls',
+        area: 'Web app',
+        kind: 'task',
+        parent: null,
+        origin: 'owner',
+        status: 'todo',
+        assignee: null,
+        author: null,
+        author_family: null,
+        reviewer: null,
+        reviewer_family: null,
+        depends_on: ['CA-01'],
+        blocked_by: [],
+        files: ['packages/web/src/shared/**'],
+        estimate: '0.5d',
+        branch: null,
+        worktree: null,
+        round: 0,
+        merged: null,
+        issue: null,
+        blocked_reason: null,
+        state: 'ready',
+        waits: { tasks: [], questions: [] },
+      },
+    );
+  }
+
+  const bodies = new Map<string, string>();
+  const events = new Map<string, CoopEvent[]>();
+  for (const t of tasks) {
+    bodies.set(
+      t.id,
+      `# ${t.id} — ${t.title}\n\n## Goal\n\nDeliver ${t.title.toLowerCase()} with tests.\n\n## Scope\n\n- [x] Core module\n- [ ] UI integration\n\n## Log (author)\n\n${t.author ? `Implemented by ${t.author}.` : 'Not started yet.'}\n${t.status === 'review' ? '\n## Review round 1 (antigravity, gemini)\n\nChecking scope and sabotage proofs.\n' : ''}`,
+    );
+    events.set(t.id, [
+      {
+        at: '2026-11-29T10:00:00Z',
+        type: 'task_created',
+        actor: 'owner',
+        task_id: t.id,
+        to: 'todo',
+      },
+      ...(t.author
+        ? [
+            {
+              at: '2026-11-29T11:00:00Z',
+              type: 'status_change' as const,
+              actor: t.author,
+              ...(t.author_family ? { actor_family: t.author_family } : {}),
+              task_id: t.id,
+              from: 'todo',
+              to: t.status,
+              note: 'take',
+            },
+          ]
+        : []),
+    ]);
+  }
+  return { tasks, bodies, events };
+}
+
 const INITIAL_MOCK_ISSUES: Record<string, IssueItem[]> = {
   cooperationai: [
     {
@@ -432,19 +576,186 @@ const INITIAL_MOCK_ISSUES: Record<string, IssueItem[]> = {
 };
 
 export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiClient {
+  const stateByProject = new Map(projects.map((p) => [p.id, buildInitialMockTasks(p.id)]));
   const issuesByProject = new Map<string, IssueItem[]>(
     Object.entries(INITIAL_MOCK_ISSUES).map(([id, list]) => [
       id,
       list.map((item) => ({ ...item })),
     ]),
   );
-  let nextMockTaskNum = 10;
+  let nextMockId = 10;
+
+  const findTask = (projectId: string, taskId: string) => {
+    const store = stateByProject.get(projectId);
+    const wanted = taskId.trim().toUpperCase();
+    const task = store?.tasks.find((t) => t.id === wanted);
+    if (!store || !task) throw new ApiError(`Task ${wanted} not found.`, 404);
+    return { store, task };
+  };
 
   return {
     listProjects: () => Promise.resolve(projects.map(({ id, name }) => ({ id, name }))),
     getAbout: (projectId) => Promise.resolve(projects.find((p) => p.id === projectId) ?? null),
     getProgressSnapshot: (projectId) => Promise.resolve(MOCK_PROGRESS[projectId] ?? null),
     getGraph: (projectId) => Promise.resolve(mockGraph(projectId)),
+    getTaskDetail: (projectId, taskId): Promise<TaskDetailSnapshot | null> => {
+      const project = projects.find((p) => p.id === projectId);
+      const progress = MOCK_PROGRESS[projectId];
+      const store = stateByProject.get(projectId);
+      if (!project || !progress || !store) return Promise.resolve(null);
+      const wanted = taskId.trim().toUpperCase();
+      const task = store.tasks.find((t) => t.id === wanted);
+      if (!task) return Promise.resolve(null);
+      const rawBody = store.bodies.get(task.id) ?? '';
+      return Promise.resolve({
+        projectName: project.name,
+        projectPath: project.path,
+        task: { ...task },
+        state: task.state,
+        waits: task.waits,
+        checklist: { done: 1, total: 2 },
+        events: [...(store.events.get(task.id) ?? [])],
+        ...(task.origin.startsWith('issue:') ? { untrustedContent: rawBody } : { body: rawBody }),
+        agents: progress.agents,
+      });
+    },
+    getDispatchSnapshot: (projectId): Promise<DispatchSnapshot | null> => {
+      const project = projects.find((p) => p.id === projectId);
+      const progress = MOCK_PROGRESS[projectId];
+      const store = stateByProject.get(projectId);
+      if (!project || !progress || !store) return Promise.resolve(null);
+      return Promise.resolve({
+        projectName: project.name,
+        projectPath: project.path,
+        tasks: store.tasks.map((t) => ({ ...t })),
+        agents: progress.agents,
+      });
+    },
+    assignTask: (projectId, taskId, assignee) => {
+      const { store, task } = findTask(projectId, taskId);
+      task.assignee = assignee;
+      store.events.get(task.id)?.push({
+        at: new Date().toISOString(),
+        type: 'status_change',
+        actor: 'owner',
+        task_id: task.id,
+        from: task.status,
+        to: task.status,
+        note: assignee ? `assign:${assignee}` : 'unassign',
+      });
+      return Promise.resolve();
+    },
+    reserveReviewerFamily: (projectId, taskId, family) => {
+      const { store, task } = findTask(projectId, taskId);
+      const cleaned = family === null ? null : family.trim().toLowerCase();
+      const authorFam = task.author_family?.toLowerCase() ?? null;
+      if (cleaned !== null && authorFam !== null && cleaned === authorFam) {
+        return Promise.reject(
+          new ApiError(
+            `Reviewer family cannot be "${cleaned}": ${task.id} was written by the "${authorFam}" family. Choose another model family.`,
+            409,
+          ),
+        );
+      }
+      task.reviewer_family = cleaned;
+      store.events.get(task.id)?.push({
+        at: new Date().toISOString(),
+        type: 'note',
+        actor: 'owner',
+        task_id: task.id,
+        note: cleaned ? `reviewer_family:${cleaned}` : 'reviewer_family:clear',
+      });
+      return Promise.resolve();
+    },
+    acceptTask: (projectId, taskId) => {
+      const { task } = findTask(projectId, taskId);
+      task.status = 'todo';
+      task.state = 'ready';
+      return Promise.resolve();
+    },
+    releaseTask: (projectId, taskId) => {
+      const { task } = findTask(projectId, taskId);
+      if (task.status === 'review') {
+        task.reviewer = null;
+        task.reviewer_family = null;
+      } else {
+        task.status = 'todo';
+        task.state = 'ready';
+        task.author = null;
+        task.author_family = null;
+      }
+      return Promise.resolve();
+    },
+    blockTask: (projectId, taskId, reason) => {
+      const { task } = findTask(projectId, taskId);
+      task.status = 'blocked';
+      task.state = 'blocked';
+      task.blocked_reason = reason;
+      return Promise.resolve();
+    },
+    unblockTask: (projectId, taskId, to: TaskStatus) => {
+      const { task } = findTask(projectId, taskId);
+      task.status = to;
+      task.state = to === 'todo' ? 'ready' : to;
+      task.blocked_reason = null;
+      return Promise.resolve();
+    },
+    createTask: (projectId, payload) => {
+      const store = stateByProject.get(projectId);
+      if (!store) return Promise.reject(new ApiError('Project not found.', 404));
+      const id = `CA-${String(nextMockId++).padStart(2, '0')}`;
+      const newTask: DispatchTask = {
+        id,
+        title: payload.title,
+        area: payload.area ?? null,
+        kind: 'task',
+        parent: null,
+        origin: 'owner',
+        status: 'todo',
+        assignee: null,
+        author: null,
+        author_family: null,
+        reviewer: null,
+        reviewer_family: null,
+        depends_on: payload.dependsOn,
+        blocked_by: [],
+        files: payload.files,
+        estimate: payload.estimate ?? null,
+        branch: null,
+        worktree: null,
+        round: 0,
+        merged: null,
+        issue: null,
+        blocked_reason: null,
+        state: payload.dependsOn.length ? 'waiting' : 'ready',
+        waits: { tasks: payload.dependsOn, questions: [] },
+      };
+      store.tasks.push(newTask);
+      store.bodies.set(
+        id,
+        `# ${id} — ${payload.title}\n\n## Goal\n\n${payload.goal || 'Deliver this task.'}\n\n## Scope\n\n${payload.scope.map((s) => `- [ ] ${s}`).join('\n') || '- [ ] Define scope'}\n\n## Log (author)\n`,
+      );
+      store.events.set(id, [
+        {
+          at: new Date().toISOString(),
+          type: 'task_created',
+          actor: 'owner',
+          task_id: id,
+          to: 'todo',
+        },
+      ]);
+      return Promise.resolve({ id, status: 'todo' });
+    },
+    editTask: (projectId, taskId, patch) => {
+      const { store, task } = findTask(projectId, taskId);
+      if (patch.title !== undefined) task.title = patch.title;
+      if (patch.area !== undefined) task.area = patch.area;
+      if (patch.estimate !== undefined) task.estimate = patch.estimate;
+      if (patch.depends_on !== undefined) task.depends_on = patch.depends_on;
+      if (patch.files !== undefined) task.files = patch.files;
+      if (patch.body !== undefined) store.bodies.set(task.id, patch.body);
+      return Promise.resolve();
+    },
     getIssues: (projectId, label) => {
       const project = projects.find((p) => p.id === projectId);
       if (!project) return Promise.resolve(null);
@@ -477,7 +788,7 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
             created: false,
           });
         } else {
-          const taskId = `CA-${String(nextMockTaskNum++).padStart(2, '0')}`;
+          const taskId = `CA-${String(nextMockId++).padStart(2, '0')}`;
           issue.taskId = taskId;
           issue.taskStatus = 'todo';
           importedCount++;

@@ -1,8 +1,18 @@
-import type { AgentCard, Progress, Task, TaskState } from '@cooperationai/core';
+import type {
+  AgentCard,
+  Checklist,
+  CoopEvent,
+  Progress,
+  Task,
+  TaskState,
+  Waits,
+} from '@cooperationai/core';
 import {
   API_BASE,
   ApiError,
   type ApiClient,
+  type DispatchSnapshot,
+  type DispatchTask,
   type GraphData,
   type ImportIssuesResponse,
   type IssueItem,
@@ -11,6 +21,7 @@ import {
   type ProjectAbout,
   type ProjectBoard,
   type ProjectSummary,
+  type TaskDetailSnapshot,
 } from './contract.js';
 import { mockApi } from './mock.js';
 
@@ -28,7 +39,12 @@ async function getJson<T>(path: string, fetcher: typeof fetch): Promise<T | null
   return (await response.json()) as T;
 }
 
-async function postJson<T>(path: string, body: unknown, fetcher: typeof fetch): Promise<T> {
+async function mutateJson<T>(
+  method: 'POST' | 'PATCH',
+  path: string,
+  body: unknown,
+  fetcher: typeof fetch,
+): Promise<T> {
   const token = readServerToken();
   const headers: Record<string, string> = {
     accept: 'application/json',
@@ -36,7 +52,7 @@ async function postJson<T>(path: string, body: unknown, fetcher: typeof fetch): 
   };
   if (token) headers['x-coop-token'] = token;
   const response = await fetcher(`${API_BASE}${path}`, {
-    method: 'POST',
+    method,
     headers,
     body: JSON.stringify(body),
   });
@@ -114,6 +130,117 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         criticalPath: board.criticalPath.ids,
       };
     },
+    async getTaskDetail(projectId, taskId): Promise<TaskDetailSnapshot | null> {
+      const encoded = encodeURIComponent(projectId);
+      const encodedTask = encodeURIComponent(taskId);
+      const [about, detail, agentsRes] = await Promise.all([
+        getJson<ProjectAbout>(`/projects/${encoded}/about`, fetcher),
+        getJson<{
+          task: Task;
+          state: TaskState;
+          waits: Waits;
+          checklist: Checklist;
+          events?: CoopEvent[];
+          body?: string;
+          untrustedContent?: string;
+        }>(`/projects/${encoded}/tasks/${encodedTask}`, fetcher),
+        getJson<{ agents: AgentCard[] }>(`/projects/${encoded}/agents`, fetcher),
+      ]);
+      if (!about || !detail || !agentsRes) return null;
+      return {
+        projectName: about.name,
+        projectPath: about.path,
+        task: detail.task,
+        state: detail.state,
+        waits: detail.waits,
+        checklist: detail.checklist,
+        events: detail.events ?? [],
+        ...(detail.body !== undefined ? { body: detail.body } : {}),
+        ...(detail.untrustedContent !== undefined
+          ? { untrustedContent: detail.untrustedContent }
+          : {}),
+        agents: agentsRes.agents,
+      };
+    },
+    async getDispatchSnapshot(projectId): Promise<DispatchSnapshot | null> {
+      const encoded = encodeURIComponent(projectId);
+      const [about, tasksRes, agentsRes] = await Promise.all([
+        getJson<ProjectAbout>(`/projects/${encoded}/about`, fetcher),
+        getJson<{ tasks: DispatchTask[] }>(`/projects/${encoded}/tasks`, fetcher),
+        getJson<{ agents: AgentCard[] }>(`/projects/${encoded}/agents`, fetcher),
+      ]);
+      if (!about || !tasksRes || !agentsRes) return null;
+      return {
+        projectName: about.name,
+        projectPath: about.path,
+        tasks: tasksRes.tasks,
+        agents: agentsRes.agents,
+      };
+    },
+    async assignTask(projectId, taskId, assignee) {
+      await mutateJson(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/assign`,
+        { assignee },
+        fetcher,
+      );
+    },
+    async reserveReviewerFamily(projectId, taskId, family) {
+      await mutateJson(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/reviewer-family`,
+        { family },
+        fetcher,
+      );
+    },
+    async acceptTask(projectId, taskId) {
+      await mutateJson(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/accept`,
+        {},
+        fetcher,
+      );
+    },
+    async releaseTask(projectId, taskId) {
+      await mutateJson(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/release`,
+        {},
+        fetcher,
+      );
+    },
+    async blockTask(projectId, taskId, reason) {
+      await mutateJson(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/block`,
+        { reason },
+        fetcher,
+      );
+    },
+    async unblockTask(projectId, taskId, to) {
+      await mutateJson(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/unblock`,
+        { to },
+        fetcher,
+      );
+    },
+    createTask(projectId, payload) {
+      return mutateJson<{ id: string; status: string }>(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/tasks`,
+        payload,
+        fetcher,
+      );
+    },
+    async editTask(projectId, taskId, patch) {
+      await mutateJson(
+        'PATCH',
+        `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`,
+        patch,
+        fetcher,
+      );
+    },
     async getIssues(projectId, label): Promise<IssuesSnapshot | null> {
       const encoded = encodeURIComponent(projectId);
       const query = label?.trim() ? `?label=${encodeURIComponent(label.trim())}` : '';
@@ -139,7 +266,12 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
     },
     importIssues(projectId, options = {}): Promise<ImportIssuesResponse> {
       const encoded = encodeURIComponent(projectId);
-      return postJson<ImportIssuesResponse>(`/projects/${encoded}/issues/import`, options, fetcher);
+      return mutateJson<ImportIssuesResponse>(
+        'POST',
+        `/projects/${encoded}/issues/import`,
+        options,
+        fetcher,
+      );
     },
     subscribeEvents(projectId, onEvent, onStatus) {
       if (typeof EventSource === 'undefined') return () => undefined;

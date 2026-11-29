@@ -1,9 +1,11 @@
 import type {
   AgentCard,
   Checklist,
+  CoopEvent,
   GraphProblem,
   OwnerQuestion,
   Progress,
+  Task,
   TaskFileProblem,
   TaskKind,
   TaskState,
@@ -107,6 +109,51 @@ export interface GraphData {
   criticalPath: string[];
 }
 
+export interface TaskDetailSnapshot {
+  projectName: string;
+  projectPath: string;
+  task: Task;
+  state: TaskState;
+  waits: Waits;
+  checklist: Checklist;
+  events: CoopEvent[];
+  body?: string;
+  untrustedContent?: string;
+  agents: AgentCard[];
+}
+
+export interface DispatchTask extends Task {
+  state: TaskState;
+  waits: Waits;
+}
+
+export interface DispatchSnapshot {
+  projectName: string;
+  projectPath: string;
+  tasks: DispatchTask[];
+  agents: AgentCard[];
+}
+
+export interface CreateTaskPayload {
+  title: string;
+  area?: string;
+  goal?: string;
+  estimate?: string;
+  dependsOn: string[];
+  files: string[];
+  scope: string[];
+  definitionOfDone: string[];
+}
+
+export interface EditTaskPayload {
+  title?: string;
+  area?: string | null;
+  estimate?: string | null;
+  depends_on?: string[];
+  files?: string[];
+  body?: string;
+}
+
 export interface IssueItem {
   number: number;
   title: string;
@@ -149,6 +196,21 @@ export interface ApiClient {
   getAbout(projectId: string): Promise<ProjectAbout | null>;
   /** Null when the project is not registered. */
   getProgressSnapshot(projectId: string): Promise<ProgressSnapshot | null>;
+  /** Null when the project or task is not found. */
+  getTaskDetail(projectId: string, taskId: string): Promise<TaskDetailSnapshot | null>;
+  /** Null when the project is not registered. */
+  getDispatchSnapshot(projectId: string): Promise<DispatchSnapshot | null>;
+  assignTask(projectId: string, taskId: string, assignee: string | null): Promise<void>;
+  reserveReviewerFamily(projectId: string, taskId: string, family: string | null): Promise<void>;
+  acceptTask(projectId: string, taskId: string): Promise<void>;
+  releaseTask(projectId: string, taskId: string): Promise<void>;
+  blockTask(projectId: string, taskId: string, reason: string): Promise<void>;
+  unblockTask(projectId: string, taskId: string, to: TaskStatus): Promise<void>;
+  createTask(
+    projectId: string,
+    payload: CreateTaskPayload,
+  ): Promise<{ id: string; status: string }>;
+  editTask(projectId: string, taskId: string, patch: EditTaskPayload): Promise<void>;
   /** Null when the project is not registered. */
   getIssues(projectId: string, label?: string): Promise<IssuesSnapshot | null>;
   /** Imports one issue (when `issueNumber` is given) or all labelled issues. */
