@@ -10,9 +10,10 @@ import {
   whoIsDoingWhat,
   writeFileAtomic,
   type Progress,
+  type Project,
+  type ProjectState,
   type TaskState,
 } from '@cooperationai/core';
-import type { Project, ProjectState } from './project.js';
 
 const NOTES_START = '<!-- notes:start -->';
 const NOTES_END = '<!-- notes:end -->';

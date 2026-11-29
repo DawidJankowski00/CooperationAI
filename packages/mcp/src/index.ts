@@ -1,5 +1,6 @@
 export {
   createCoopMcpServer,
+  runStdioMcpServer,
   RULES_VERSION,
   SERVER_NAME,
   SERVER_VERSION,

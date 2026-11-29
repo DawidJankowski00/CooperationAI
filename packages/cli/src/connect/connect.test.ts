@@ -293,6 +293,15 @@ describe('a git URL', () => {
     expect(result.code).toBe(1);
     expect(readdirSync(into)).toEqual(['keep.txt']);
   });
+
+  it('refuses --into when it points to an existing file (not ENOTDIR)', async () => {
+    const file = join(base, 'existing.txt');
+    write(file, 'keep me');
+    const result = await coop(base, 'connect', url, '--into', file);
+    expect(result.code).toBe(1);
+    expect(result.err).toContain('is a file');
+    expect(readFileSync(file, 'utf8')).toBe('keep me');
+  });
 });
 
 describe('helpers', () => {

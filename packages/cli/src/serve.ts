@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { loadProjectState, type Project } from '@cooperationai/core';
 import { progressView, readNotes, renderHtml } from './progress.js';
-import { loadState, type Project } from './project.js';
 import { join } from 'node:path';
 
 /**
@@ -30,7 +30,7 @@ export function startProgressServer(
     try {
       const view = progressView(
         project,
-        loadState(project),
+        loadProjectState(project),
         now(),
         readNotes(join(project.coopDir, 'PROGRESS.md')),
       );
