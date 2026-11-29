@@ -202,7 +202,10 @@ export function createServer(options: ServerOptions = {}): CoopServer {
   app.get<{ Params: { id: string } }>('/api/v1/projects/:id/progress', async (request, reply) => {
     const project = await requireProject(request.params.id, reply);
     if (!project) return;
-    return store.loadState(project).progress;
+    return {
+      ...store.loadState(project).progress,
+      notes: store.readNotes(project),
+    };
   });
 
   app.get<{ Params: { id: string } }>('/api/v1/projects/:id/tasks', async (request, reply) => {

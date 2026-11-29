@@ -1,8 +1,11 @@
+import type { AgentCard, Progress, Task } from '@cooperationai/core';
 import {
   API_BASE,
   ApiError,
   type ApiClient,
+  type ProgressSnapshot,
   type ProjectAbout,
+  type ProjectBoard,
   type ProjectSummary,
 } from './contract.js';
 import { mockApi } from './mock.js';
@@ -23,6 +26,55 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
     },
     getAbout(projectId) {
       return getJson<ProjectAbout>(`/projects/${encodeURIComponent(projectId)}/about`, fetcher);
+    },
+    async getProgressSnapshot(projectId): Promise<ProgressSnapshot | null> {
+      const encoded = encodeURIComponent(projectId);
+      const [about, board, progress, agentsRes, tasksRes] = await Promise.all([
+        getJson<ProjectAbout>(`/projects/${encoded}/about`, fetcher),
+        getJson<ProjectBoard>(`/projects/${encoded}/board`, fetcher),
+        getJson<Progress & { notes?: string }>(`/projects/${encoded}/progress`, fetcher),
+        getJson<{ agents: AgentCard[] }>(`/projects/${encoded}/agents`, fetcher),
+        getJson<{ tasks: Task[] }>(`/projects/${encoded}/tasks`, fetcher),
+      ]);
+      if (!about || !board || !progress || !agentsRes) return null;
+      const metaById = new Map((tasksRes?.tasks ?? []).map((t) => [t.id, t]));
+      const enrichedTasks = board.tasks.map((t) => {
+        const meta = metaById.get(t.id);
+        return {
+          ...t,
+          ...(meta?.origin ? { origin: meta.origin } : {}),
+          ...(meta ? { blocked_reason: meta.blocked_reason } : {}),
+        };
+      });
+      return {
+        projectName: about.name,
+        board: { ...board, tasks: enrichedTasks },
+        progress,
+        agents: agentsRes.agents,
+        notes: progress.notes ?? '',
+      };
+    },
+    subscribeEvents(projectId, onEvent, onStatus) {
+      if (typeof EventSource === 'undefined') return () => undefined;
+      const source = new EventSource(
+        `${API_BASE}/projects/${encodeURIComponent(projectId)}/events`,
+      );
+      const handle = () => onEvent();
+      const onOpen = () => onStatus?.('live');
+      const onError = () => onStatus?.('reconnecting');
+      source.addEventListener('task_changed', handle);
+      source.addEventListener('agent_changed', handle);
+      source.addEventListener('config_changed', handle);
+      source.addEventListener('open', onOpen);
+      source.addEventListener('error', onError);
+      return () => {
+        source.removeEventListener('task_changed', handle);
+        source.removeEventListener('agent_changed', handle);
+        source.removeEventListener('config_changed', handle);
+        source.removeEventListener('open', onOpen);
+        source.removeEventListener('error', onError);
+        source.close();
+      };
     },
   };
 }

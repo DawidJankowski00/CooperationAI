@@ -1,11 +1,27 @@
-import type { AgentCard } from '@cooperationai/core';
+import type {
+  AgentCard,
+  Checklist,
+  GraphProblem,
+  OwnerQuestion,
+  Progress,
+  TaskFileProblem,
+  TaskKind,
+  TaskState,
+  TaskStatus,
+  Waits,
+} from '@cooperationai/core';
 
 /**
  * What the page reads from the local server. The server (CA-05) implements these routes with
- * the same types; agent fields come from the core's `AgentCard`, so both sides share them.
+ * the same types; core types are shared via type-only imports.
  *
- *   GET /api/v1/projects            → ProjectSummary[]
- *   GET /api/v1/projects/:id/about  → ProjectAbout
+ *   GET /api/v1/projects               → ProjectSummary[]
+ *   GET /api/v1/projects/:id/about     → ProjectAbout
+ *   GET /api/v1/projects/:id/board     → ProjectBoard
+ *   GET /api/v1/projects/:id/progress  → Progress
+ *   GET /api/v1/projects/:id/agents    → { agents: AgentCard[] }
+ *   GET /api/v1/projects/:id/tasks     → { tasks: TaskListItem[]; problems: TaskFileProblem[] }
+ *   GET /api/v1/projects/:id/events    → text/event-stream
  */
 export const API_BASE = '/api/v1';
 
@@ -30,10 +46,58 @@ export interface ProjectAbout extends ProjectSummary {
   agents: AboutAgent[];
 }
 
+export interface BoardTask {
+  id: string;
+  title: string;
+  area: string | null;
+  kind: TaskKind;
+  parent: string | null;
+  status: TaskStatus;
+  state: TaskState;
+  assignee: string | null;
+  author: string | null;
+  author_family: string | null;
+  reviewer: string | null;
+  reviewer_family: string | null;
+  estimate: string | null;
+  round: number;
+  merged: string | null;
+  waits: Waits;
+  checklist: Checklist;
+  origin?: string;
+  blocked_reason?: string | null;
+}
+
+export interface ProjectBoard {
+  tasks: BoardTask[];
+  problems: TaskFileProblem[];
+  graphProblems: GraphProblem[];
+  ready: string[];
+  queue: string[][];
+  criticalPath: { ids: string[]; days: number };
+  questions: OwnerQuestion[];
+}
+
+export interface ProgressSnapshot {
+  projectName: string;
+  board: ProjectBoard;
+  progress: Progress;
+  agents: AgentCard[];
+  notes: string;
+}
+
 export interface ApiClient {
   listProjects(): Promise<ProjectSummary[]>;
   /** Null when the project is not registered. */
   getAbout(projectId: string): Promise<ProjectAbout | null>;
+  /** Null when the project is not registered. */
+  getProgressSnapshot(projectId: string): Promise<ProgressSnapshot | null>;
+  /** Subscribes to live server-sent events for a project; returns an unsubscribe function. */
+  subscribeEvents(
+    projectId: string,
+    onEvent: () => void,
+    onStatus?: (status: 'live' | 'reconnecting') => void,
+  ): () => void;
 }
 
 export class ApiError extends Error {
