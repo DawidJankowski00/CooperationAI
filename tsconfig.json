@@ -4,5 +4,6 @@
     "noEmit": true,
     "customConditions": ["source"]
   },
-  "include": ["packages/*/src/**/*.ts", "*.config.ts"]
+  "include": ["packages/*/src/**/*.ts", "*.config.ts"],
+  "exclude": ["packages/web/**"]
 }
