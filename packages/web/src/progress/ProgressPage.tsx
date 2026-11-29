@@ -51,10 +51,15 @@ export function ProgressPage() {
   const api = useApi();
   const { projectId = '' } = useParams();
   const [revision, setRevision] = useState(0);
+  const [liveState, setLiveState] = useState<'live' | 'reconnecting'>('live');
 
   useEffect(() => {
     if (!projectId) return;
-    return api.subscribeEvents(projectId, () => setRevision((r) => r + 1));
+    return api.subscribeEvents(
+      projectId,
+      () => setRevision((r) => r + 1),
+      (status) => setLiveState(status),
+    );
   }, [api, projectId]);
 
   const loaded = useLoad(`progress:${projectId}:${revision}`, () =>
@@ -85,10 +90,16 @@ export function ProgressPage() {
     return <NotFound id={projectId} />;
   }
 
-  return <ProgressContent snapshot={current} />;
+  return <ProgressContent snapshot={current} liveState={liveState} />;
 }
 
-function ProgressContent({ snapshot }: { snapshot: ProgressSnapshot }) {
+function ProgressContent({
+  snapshot,
+  liveState,
+}: {
+  snapshot: ProgressSnapshot;
+  liveState: 'live' | 'reconnecting';
+}) {
   const { t } = useI18n();
   const { board, progress, agents, notes } = snapshot;
   const byId = new Map(board.tasks.map((task) => [task.id, task]));
@@ -153,7 +164,7 @@ function ProgressContent({ snapshot }: { snapshot: ProgressSnapshot }) {
       <div className="progress-header">
         <h1>{t('progress.title', { name: snapshot.projectName })}</h1>
         <span className="muted" role="status">
-          {t('progress.liveStatus')}
+          {liveState === 'live' ? t('progress.liveStatus') : t('progress.liveReconnecting')}
         </span>
       </div>
 

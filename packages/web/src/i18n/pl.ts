@@ -114,4 +114,5 @@ export const pl: Messages = {
   'progress.notes': 'Notatki',
   'progress.noNotes': 'Brak notatek. Dodaj notatki w .coop/PROGRESS.md.',
   'progress.liveStatus': 'Aktualizacje na żywo aktywne',
+  'progress.liveReconnecting': 'Ponowne łączenie aktualizacji na żywo…',
 };

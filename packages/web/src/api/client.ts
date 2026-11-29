@@ -32,7 +32,7 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
       const [about, board, progress, agentsRes, tasksRes] = await Promise.all([
         getJson<ProjectAbout>(`/projects/${encoded}/about`, fetcher),
         getJson<ProjectBoard>(`/projects/${encoded}/board`, fetcher),
-        getJson<Progress>(`/projects/${encoded}/progress`, fetcher),
+        getJson<Progress & { notes?: string }>(`/projects/${encoded}/progress`, fetcher),
         getJson<{ agents: AgentCard[] }>(`/projects/${encoded}/agents`, fetcher),
         getJson<{ tasks: Task[] }>(`/projects/${encoded}/tasks`, fetcher),
       ]);
@@ -51,22 +51,28 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         board: { ...board, tasks: enrichedTasks },
         progress,
         agents: agentsRes.agents,
-        notes: '',
+        notes: progress.notes ?? '',
       };
     },
-    subscribeEvents(projectId, onEvent) {
+    subscribeEvents(projectId, onEvent, onStatus) {
       if (typeof EventSource === 'undefined') return () => undefined;
       const source = new EventSource(
         `${API_BASE}/projects/${encodeURIComponent(projectId)}/events`,
       );
       const handle = () => onEvent();
+      const onOpen = () => onStatus?.('live');
+      const onError = () => onStatus?.('reconnecting');
       source.addEventListener('task_changed', handle);
       source.addEventListener('agent_changed', handle);
       source.addEventListener('config_changed', handle);
+      source.addEventListener('open', onOpen);
+      source.addEventListener('error', onError);
       return () => {
         source.removeEventListener('task_changed', handle);
         source.removeEventListener('agent_changed', handle);
         source.removeEventListener('config_changed', handle);
+        source.removeEventListener('open', onOpen);
+        source.removeEventListener('error', onError);
         source.close();
       };
     },

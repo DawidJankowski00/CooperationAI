@@ -1,5 +1,6 @@
 dist/
 dist-e2e/
+dist-live/
 coverage/
 pnpm-lock.yaml
 docs/

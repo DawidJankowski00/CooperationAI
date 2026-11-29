@@ -91,6 +91,11 @@ test.describe('live SSE updates from disk', () => {
       'utf8',
     );
     writeFileSync(
+      join(projectDir, '.coop', 'PROGRESS.md'),
+      '## Notes\n\n<!-- notes:start -->\n- 2026-11-29: Live note from PROGRESS.md\n<!-- notes:end -->\n',
+      'utf8',
+    );
+    writeFileSync(
       taskFile,
       [
         '---',
@@ -126,7 +131,7 @@ test.describe('live SSE updates from disk', () => {
           XDG_CONFIG_HOME: join(tempRoot, 'fake-xdg'),
         },
       },
-      webDistDir: join(here, '../dist'),
+      webDistDir: join(here, '../dist-live'),
     });
 
     const { url } = await server.start();
@@ -137,6 +142,7 @@ test.describe('live SSE updates from disk', () => {
       ).toBeVisible();
       await expect(page.getByText('1/2')).toBeVisible();
       await expect(page.getByText('writing CA-02')).toBeVisible();
+      await expect(page.getByText('Live note from PROGRESS.md')).toBeVisible();
 
       // Track navigation count to prove the update happens without reloading the page.
       await page.evaluate(() => {

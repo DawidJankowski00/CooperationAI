@@ -113,6 +113,7 @@ export const en = {
   'progress.notes': 'Notes',
   'progress.noNotes': 'No notes yet. Add notes in .coop/PROGRESS.md.',
   'progress.liveStatus': 'Live updates active',
+  'progress.liveReconnecting': 'Reconnecting live updates…',
 } as const;
 
 export type MessageKey = keyof typeof en;

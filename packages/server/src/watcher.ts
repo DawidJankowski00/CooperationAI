@@ -89,7 +89,8 @@ export class LiveEventHub {
     if (dirs.coopDir !== dirs.tasksDir) {
       watchDir(dirs.coopDir, (name) => {
         if (name === 'presence.json') return 'agent_changed';
-        if (name === 'config.json' || name === 'plan.md') return 'config_changed';
+        if (name === 'config.json' || name === 'plan.md' || name === 'PROGRESS.md')
+          return 'config_changed';
         if (name === 'events.jsonl') return 'task_changed';
         return null;
       });

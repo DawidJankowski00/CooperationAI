@@ -16,7 +16,7 @@ export default defineConfig({
     locale: 'en-US',
   },
   webServer: {
-    command: `vite build --mode mock --outDir dist-e2e --logLevel warn && vite preview --outDir dist-e2e --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `vite build --mode mock --outDir dist-e2e --logLevel warn && vite build --outDir dist-live --logLevel warn && vite preview --outDir dist-e2e --host 127.0.0.1 --port ${port} --strictPort`,
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: false,
     timeout: 120_000,

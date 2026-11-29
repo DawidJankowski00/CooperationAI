@@ -93,7 +93,11 @@ export interface ApiClient {
   /** Null when the project is not registered. */
   getProgressSnapshot(projectId: string): Promise<ProgressSnapshot | null>;
   /** Subscribes to live server-sent events for a project; returns an unsubscribe function. */
-  subscribeEvents(projectId: string, onEvent: () => void): () => void;
+  subscribeEvents(
+    projectId: string,
+    onEvent: () => void,
+    onStatus?: (status: 'live' | 'reconnecting') => void,
+  ): () => void;
 }
 
 export class ApiError extends Error {

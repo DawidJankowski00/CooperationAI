@@ -35,6 +35,8 @@ import {
 } from '@cooperationai/core';
 
 const TASK_FILE_NAME = /^[A-Z][A-Z0-9]*-E?\d{1,4}(-.*)?\.md$/;
+const NOTES_START = '<!-- notes:start -->';
+const NOTES_END = '<!-- notes:end -->';
 
 export interface ServerProject {
   id: string;
@@ -274,6 +276,16 @@ export class ProjectStore {
     if (!declared.ok) throw new ServerActionError(400, declared.reason);
     this.getPresence(projectId).hello(declared.agent, now);
     return declared.agent;
+  }
+
+  /** Reads the hand-written Notes block from `.coop/PROGRESS.md` when present. */
+  readNotes(project: ServerProject): string {
+    const mdPath = join(project.coopDir, 'PROGRESS.md');
+    if (!existsSync(mdPath)) return '';
+    const text = readFileSync(mdPath, 'utf8');
+    const start = text.indexOf(NOTES_START);
+    const end = text.indexOf(NOTES_END);
+    return start >= 0 && end > start ? text.slice(start + NOTES_START.length, end).trim() : '';
   }
 
   /** Returns the "who is doing what" agent cards for a project. */
