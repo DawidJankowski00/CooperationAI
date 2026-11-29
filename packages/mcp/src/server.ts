@@ -19,6 +19,9 @@ import {
   loadProjectState,
   openProject,
   recordPresence,
+  rulesFileVersion,
+  RULES_FILE,
+  RULES_VERSION,
   withFileLock,
   writeFileAtomic,
   type AgentIdentity,
@@ -28,8 +31,7 @@ import {
 
 export const SERVER_NAME = 'cooperationai';
 export const SERVER_VERSION = '0.1.0';
-/** Bumped when the rules agents follow change, so an agent with old rules is told to reload. */
-export const RULES_VERSION = '1';
+export { RULES_VERSION } from '@cooperationai/core';
 
 export interface CoopMcpOptions {
   /** Folder the server was started in; the project is found from it (also from a worktree). */
@@ -223,9 +225,26 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
         await recordPresence(p.root, me, now(), true);
         const waits = waitingFor(p, me);
         const next = waits.review[0] ?? waits.repair[0] ?? waits.writing[0];
+        // The project's rules file says which rules it holds; an older one is refreshed by connect.
+        const rulesPath = join(p.root, RULES_FILE);
+        const fileVersion = existsSync(rulesPath)
+          ? rulesFileVersion(readFileSync(rulesPath, 'utf8'))
+          : null;
+        const outdated = fileVersion === null || fileVersion < RULES_VERSION;
+        const rulesText = outdated
+          ? `The project's rules (${RULES_FILE}) are ${fileVersion === null ? 'missing' : `version ${fileVersion}`}, the current ones are version ${RULES_VERSION}: ask the owner to run "coop connect" in ${p.root}, then read ${RULES_FILE}.`
+          : `Rules version ${RULES_VERSION}: read ${RULES_FILE} now if you have not in this session.`;
         return ok(
-          `You are ${me.id} (${me.family}${me.model ? `, ${me.model}` : ''}). ${next ? `Next: ${next}.` : waits.can_take.length ? `You can take: ${waits.can_take.join(', ')}.` : 'Nothing waits for you now.'} Rules version ${RULES_VERSION}: read .coop/AGENTS.md if you have not in this session.`,
-          { agent: me, rules_version: RULES_VERSION, project: p.root, waiting: waits },
+          `You are ${me.id} (${me.family}${me.model ? `, ${me.model}` : ''}). ${next ? `Next: ${next}.` : waits.can_take.length ? `You can take: ${waits.can_take.join(', ')}.` : 'Nothing waits for you now.'} ${rulesText}`,
+          {
+            agent: me,
+            rules_version: RULES_VERSION,
+            rules_file: rulesPath,
+            rules_file_version: fileVersion,
+            rules_outdated: outdated,
+            project: p.root,
+            waiting: waits,
+          },
         );
       } catch (error) {
         if (error instanceof CoopError) return fail(error.message, error.kind);
