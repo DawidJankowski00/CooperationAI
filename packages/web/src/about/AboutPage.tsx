@@ -34,8 +34,19 @@ export function AboutPage() {
   return <About project={about.data} />;
 }
 
-function About({ project }: { project: ProjectAbout }) {
+/** Returns the URL when it uses `https:` or `http:`, or null for any other scheme. */
+export function safeHttpUrl(raw: string): string | null {
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export function About({ project }: { project: ProjectAbout }) {
   const { t } = useI18n();
+  const repositoryUrl = project.repository ? safeHttpUrl(project.repository.url) : null;
   return (
     <article className="about">
       <h1>{t('about.title', { name: project.name })}</h1>
@@ -49,9 +60,13 @@ function About({ project }: { project: ProjectAbout }) {
         <h2 id="about-repository">{t('about.repository')}</h2>
         {project.repository ? (
           <p>
-            <a href={project.repository.url} target="_blank" rel="noreferrer">
-              {t('about.repositoryLink')}
-            </a>
+            {repositoryUrl ? (
+              <a href={repositoryUrl} target="_blank" rel="noreferrer">
+                {t('about.repositoryLink')}
+              </a>
+            ) : (
+              <code>{project.repository.url}</code>
+            )}
             {project.repository.defaultBranch && (
               <span className="muted">
                 {' '}
