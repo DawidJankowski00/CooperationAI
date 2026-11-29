@@ -1,4 +1,11 @@
-import type { ApiClient, GraphData, ProgressSnapshot, ProjectAbout } from './contract.js';
+import type {
+  ApiClient,
+  GraphData,
+  ImportIssuesResponse,
+  IssueItem,
+  ProgressSnapshot,
+  ProjectAbout,
+} from './contract.js';
 
 /** Example projects for development and the browser tests (`vite --mode mock`). */
 export const MOCK_PROJECTS: ProjectAbout[] = [
@@ -382,12 +389,108 @@ function mockGraph(projectId: string): GraphData | null {
   };
 }
 
+const INITIAL_MOCK_ISSUES: Record<string, IssueItem[]> = {
+  cooperationai: [
+    {
+      number: 42,
+      title: 'Add keyboard shortcuts help dialog',
+      body: 'Users want a `?` shortcut that lists available navigation keys.',
+      url: 'https://github.com/example/CooperationAI/issues/42',
+      labels: ['coop', 'ui'],
+      state: 'OPEN',
+      author: 'alice',
+      createdAt: '2026-11-28T10:00:00Z',
+      taskId: 'CA-02',
+      taskStatus: 'in_progress',
+    },
+    {
+      number: 43,
+      title: 'Export progress report to CSV',
+      body: 'Allow downloading task statuses and estimates as CSV from the Progress view.',
+      url: 'https://github.com/example/CooperationAI/issues/43',
+      labels: ['coop', 'export'],
+      state: 'OPEN',
+      author: 'bob',
+      createdAt: '2026-11-29T08:30:00Z',
+      taskId: null,
+      taskStatus: null,
+    },
+    {
+      number: 44,
+      title: 'Remember last selected label filter',
+      body: 'Keep the custom GitHub issue label filter in local storage.',
+      url: 'https://github.com/example/CooperationAI/issues/44',
+      labels: ['coop'],
+      state: 'OPEN',
+      author: 'carol',
+      createdAt: '2026-11-29T11:15:00Z',
+      taskId: null,
+      taskStatus: null,
+    },
+  ],
+  'demo-shop': [],
+};
+
 export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiClient {
+  const issuesByProject = new Map<string, IssueItem[]>(
+    Object.entries(INITIAL_MOCK_ISSUES).map(([id, list]) => [
+      id,
+      list.map((item) => ({ ...item })),
+    ]),
+  );
+  let nextMockTaskNum = 10;
+
   return {
     listProjects: () => Promise.resolve(projects.map(({ id, name }) => ({ id, name }))),
     getAbout: (projectId) => Promise.resolve(projects.find((p) => p.id === projectId) ?? null),
     getProgressSnapshot: (projectId) => Promise.resolve(MOCK_PROGRESS[projectId] ?? null),
     getGraph: (projectId) => Promise.resolve(mockGraph(projectId)),
+    getIssues: (projectId, label) => {
+      const project = projects.find((p) => p.id === projectId);
+      if (!project) return Promise.resolve(null);
+      const activeLabel = label?.trim() || 'coop';
+      const all = issuesByProject.get(projectId) ?? [];
+      const filtered = all.filter((i) => i.labels.includes(activeLabel)).map((i) => ({ ...i }));
+      return Promise.resolve({
+        projectName: project.name,
+        label: activeLabel,
+        autoImportMinutes: 0,
+        issues: filtered,
+      });
+    },
+    importIssues: (projectId, options = {}): Promise<ImportIssuesResponse> => {
+      const activeLabel = options.label?.trim() || 'coop';
+      const all = issuesByProject.get(projectId) ?? [];
+      const targets = all.filter(
+        (i) =>
+          i.labels.includes(activeLabel) &&
+          (options.issueNumber === undefined || i.number === options.issueNumber),
+      );
+      const results: ImportIssuesResponse['results'] = [];
+      let importedCount = 0;
+      for (const issue of targets) {
+        if (issue.taskId) {
+          results.push({
+            issueNumber: issue.number,
+            taskId: issue.taskId,
+            status: issue.taskStatus ?? 'todo',
+            created: false,
+          });
+        } else {
+          const taskId = `CA-${String(nextMockTaskNum++).padStart(2, '0')}`;
+          issue.taskId = taskId;
+          issue.taskStatus = 'todo';
+          importedCount++;
+          results.push({ issueNumber: issue.number, taskId, status: 'todo', created: true });
+        }
+      }
+      return Promise.resolve({
+        label: activeLabel,
+        importedCount,
+        skippedCount: results.length - importedCount,
+        results,
+      });
+    },
     subscribeEvents: () => () => undefined,
   };
 }

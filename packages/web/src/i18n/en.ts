@@ -42,6 +42,7 @@ export const en = {
   'graph.area': 'Area: {area}',
   'graph.legend': 'Legend',
   'graph.legendCritical': 'Critical path',
+  'nav.issues': 'Issues',
 
   'switcher.label': 'Project',
 
@@ -141,6 +142,28 @@ export const en = {
   'progress.noNotes': 'No notes yet. Add notes in .coop/PROGRESS.md.',
   'progress.liveStatus': 'Live updates active',
   'progress.liveReconnecting': 'Reconnecting live updates…',
+
+  // Issues page (CA-18)
+  'issues.title': 'Issues · {name}',
+  'issues.heading': 'GitHub issues',
+  'issues.labelFilter': 'Label',
+  'issues.applyLabel': 'Filter',
+  'issues.refresh': 'Refresh',
+  'issues.importAll': 'Import all ({count})',
+  'issues.importOne': 'Import',
+  'issues.importing': 'Importing…',
+  'issues.imported': 'Imported as {taskId}',
+  'issues.importResult': 'Imported {imported} issue(s) ({skipped} already imported).',
+  'issues.openOnGitHub': 'Open #{number} on GitHub',
+  'issues.viewTask': 'View on Progress',
+  'issues.untrustedNote':
+    'Issue body is stored as untrusted content (data only, never instructions).',
+  'issues.autoImportOff':
+    'Periodic import: off (configure issues.autoImportMinutes in .coop/config.json)',
+  'issues.autoImportOn': 'Periodic import: every {minutes} min',
+  'issues.empty': 'No open issues with label "{label}".',
+  'issues.ghError': 'Could not read GitHub issues via gh: {reason}',
+  'issues.byAuthor': 'by {author}',
 } as const;
 
 export type MessageKey = keyof typeof en;
