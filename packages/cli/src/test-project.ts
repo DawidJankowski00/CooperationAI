@@ -48,7 +48,11 @@ export function testProject(config: Record<string, unknown> = {}, name = 'demo')
     let err = '';
     const io: Io = {
       cwd,
-      env: {},
+      env: {
+        HOME: join(base, 'fake-home'),
+        USERPROFILE: join(base, 'fake-home'),
+        COOP_CONFIG_DIR: join(base, 'fake-config'),
+      },
       stdout: (t) => (out += t),
       stderr: (t) => (err += t),
       now: () => NOW,

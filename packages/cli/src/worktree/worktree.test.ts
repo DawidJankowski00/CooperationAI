@@ -34,6 +34,9 @@ describe('coop worktree', () => {
     expect(readFileSync(join(path, 'CLAUDE.md'), 'utf8')).toContain(`@${rules}`);
     expect(readFileSync(join(path, 'GEMINI.md'), 'utf8')).toContain(`@${rules}`);
     expect(readFileSync(join(path, 'AGENTS.md'), 'utf8')).toContain(`read \`${rules}\``);
+    const rulesCopy = readFileSync(join(path, '.agents', 'rules', 'coop.md'), 'utf8');
+    expect(rulesCopy).toContain('trigger: always_on');
+    expect(rulesCopy).toContain(rules);
     expect(existsSync(rules)).toBe(true);
     expect(existsSync(join(path, '.coop'))).toBe(false);
     expect(gitIn(path, 'status', '--porcelain')).toBe('');

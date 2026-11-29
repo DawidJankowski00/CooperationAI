@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
+import { antigravity, isOurRulesCopy, renderRulesCopy } from '@cooperationai/adapters';
 import {
   appendEvent,
   ensureGitExcludes,
@@ -9,6 +11,7 @@ import {
   loadProjectState,
   RULES_FILE,
   updateTaskFile,
+  writeFileAtomic,
   writeRootFiles,
   type Project,
 } from '@cooperationai/core';
@@ -102,11 +105,19 @@ export async function createTaskWorktree(
 
   const rules = join(project.root, RULES_FILE).replaceAll('\\', '/');
   const files = await writeRootFiles(path, { rulesPath: rules, touchExisting: false });
+  const toExclude = files.stubs.map((f) => `/${f}`);
+  // Antigravity's `.agents/rules/coop.md` copy with the absolute rules path (like the stubs).
+  if (antigravity.rulesCopy) {
+    const copyFile = join(path, antigravity.rulesCopy);
+    const existing = existsSync(copyFile) ? readFileSync(copyFile, 'utf8') : null;
+    if (existing === null || isOurRulesCopy(existing)) {
+      await mkdir(dirname(copyFile), { recursive: true });
+      await writeFileAtomic(copyFile, renderRulesCopy(rules));
+      if (existing === null) toExclude.push(`/${antigravity.rulesCopy}`);
+    }
+  }
   // The exclude file is shared by every worktree of the repository.
-  await ensureGitExcludes(
-    project.root,
-    files.stubs.map((f) => `/${f}`),
-  );
+  await ensureGitExcludes(project.root, toExclude);
 
   await updateTaskFile(loaded.file, (document) => {
     document.set('branch', branch);

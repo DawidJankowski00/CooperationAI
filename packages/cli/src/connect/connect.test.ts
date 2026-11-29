@@ -23,7 +23,13 @@ let env: NodeJS.ProcessEnv;
 
 beforeEach(() => {
   base = mkdtempSync(join(tmpdir(), 'coop-connect-'));
-  env = { COOP_CONFIG_DIR: join(base, 'machine-config'), PATH: '' };
+  const fakeHome = join(base, 'fake-home');
+  env = {
+    COOP_CONFIG_DIR: join(base, 'machine-config'),
+    PATH: '',
+    HOME: fakeHome,
+    USERPROFILE: fakeHome,
+  };
 });
 afterEach(() => rmSync(base, { recursive: true, force: true }));
 
@@ -369,5 +375,89 @@ describe('test isolation (AGENTS.md rule 5)', () => {
         platform: 'win32',
       }).startsWith(tmpdir()),
     ).toBe(true);
+  });
+});
+
+describe('agent configs, --hook, and coop doctor', () => {
+  it('merges into an owner .mcp.json and skips a commented opencode.jsonc byte for byte (DoD)', async () => {
+    const dir = repo('with-configs');
+    const fakeHome = env['HOME'] as string;
+    mkdirSync(join(fakeHome, '.claude'), { recursive: true });
+    mkdirSync(join(fakeHome, '.config', 'opencode'), { recursive: true });
+
+    const ownerMcp = '{\n  "mcpServers": {\n    "mine": { "command": "my-mcp" }\n  }\n}\n';
+    const ownerOpencode = '{\n  // owner comment\n  "theme": "dark"\n}\n';
+    write(join(dir, '.mcp.json'), ownerMcp);
+    write(join(dir, 'opencode.jsonc'), ownerOpencode);
+    commitAll(dir);
+
+    const res = await coop(dir, 'connect', '--json');
+    expect(res.code).toBe(0);
+    const report = res.json() as {
+      changed: string[];
+      skipped: { path: string; reason: string }[];
+    };
+
+    const mergedMcp = JSON.parse(readFileSync(join(dir, '.mcp.json'), 'utf8')) as {
+      mcpServers: Record<string, unknown>;
+    };
+    expect(mergedMcp.mcpServers['mine']).toEqual({ command: 'my-mcp' });
+    expect(mergedMcp.mcpServers['cooperationai']).toEqual({ command: 'coop', args: ['mcp'] });
+    expect(report.changed).toContain('.mcp.json (MCP entry added)');
+    expect(readFileSync(join(dir, '.git', 'info', 'exclude'), 'utf8')).not.toContain('.mcp.json');
+
+    expect(readFileSync(join(dir, 'opencode.jsonc'), 'utf8')).toBe(ownerOpencode);
+    expect(report.skipped.some((s) => s.path === 'opencode.jsonc')).toBe(true);
+    // Without --hook, Claude Code's session hook is not written.
+    expect(existsSync(join(dir, '.claude', 'settings.local.json'))).toBe(false);
+  });
+
+  it('adds Claude Code SessionStart hook with --brief only when --hook is passed', async () => {
+    const dir = repo('with-hook');
+    const fakeHome = env['HOME'] as string;
+    mkdirSync(join(fakeHome, '.claude'), { recursive: true });
+    commitAll(dir);
+
+    const res = await coop(dir, 'connect', '--hook', '--json');
+    expect(res.code).toBe(0);
+    const settings = readFileSync(join(dir, '.claude', 'settings.local.json'), 'utf8');
+    expect(settings).toContain('coop board --mine claude-code --brief');
+    expect(readFileSync(join(dir, '.git', 'info', 'exclude'), 'utf8')).toContain(
+      '/.claude/settings.local.json',
+    );
+  });
+
+  it('coop doctor reports every instruction file and MCP entry ok after connect (DoD)', async () => {
+    const dir = repo('doctor-ok');
+    const fakeHome = env['HOME'] as string;
+    const bin = join(base, 'fake-bin');
+    mkdirSync(join(fakeHome, '.claude'), { recursive: true });
+    mkdirSync(join(fakeHome, '.gemini', 'config'), { recursive: true });
+    mkdirSync(join(fakeHome, '.codex'), { recursive: true });
+    mkdirSync(join(fakeHome, '.config', 'opencode'), { recursive: true });
+    write(join(bin, process.platform === 'win32' ? 'gemini.cmd' : 'gemini'), '');
+    env['PATH'] = bin;
+    commitAll(dir);
+
+    expect((await coop(dir, 'connect')).code).toBe(0);
+
+    const docJson = await coop(dir, 'doctor', '--json');
+    expect(docJson.code).toBe(0);
+    const report = docJson.json() as {
+      rules: { status: string };
+      adapters: { id: string; checks: { what: string; status: string }[] }[];
+    };
+    expect(report.rules.status).toBe('ok');
+    for (const adapter of report.adapters) {
+      const instr = adapter.checks.find((c) => c.what === 'instruction file');
+      const mcp = adapter.checks.find((c) => c.what === 'MCP server');
+      expect(instr?.status).toBe('ok');
+      expect(mcp?.status).toBe('ok');
+    }
+
+    const docText = await coop(dir, 'doctor');
+    expect(docText.code).toBe(0);
+    expect(docText.out).toContain('✔ rules file');
+    expect(docText.out).toContain('✔ MCP server');
   });
 });

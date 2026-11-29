@@ -85,3 +85,35 @@ export function formatTable(rows: BoardRow[]): string {
     [line(header), line(widths.map((w) => '-'.repeat(w))), ...cells.map(line)].join('\n') + '\n'
   );
 }
+
+/** Compact few-line output for `coop board --mine <agent> --brief` (used by SessionStart hooks). */
+export function formatBrief(
+  rows: BoardRow[],
+  agentId: string,
+  result: { waiting: string[]; canTake: string[] },
+): string {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const formatItem = (id: string) => {
+    const row = byId.get(id);
+    if (!row) return id;
+    const state = row.state === 'ready' ? 'READY' : row.state;
+    return `${row.id} [${state}] — ${row.title}`;
+  };
+  if (result.waiting.length > 0) {
+    return (
+      [
+        `CooperationAI — waiting for ${agentId}:`,
+        ...result.waiting.map((id) => `- ${formatItem(id)}`),
+      ].join('\n') + '\n'
+    );
+  }
+  if (result.canTake.length > 0) {
+    return (
+      [
+        `CooperationAI — nothing waits for ${agentId}; ready to take:`,
+        ...result.canTake.map((id) => `- ${formatItem(id)}`),
+      ].join('\n') + '\n'
+    );
+  }
+  return `CooperationAI — nothing waits for ${agentId}.\n`;
+}

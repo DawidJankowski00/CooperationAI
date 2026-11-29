@@ -6,7 +6,7 @@ const isObject = (value: unknown): value is Json =>
 
 /** What the hook runs: the tasks waiting for this agent, added to the session's context. */
 export function sessionHookCommand(agentId: string): string {
-  return `coop board --mine ${agentId}`;
+  return `coop board --mine ${agentId} --brief`;
 }
 
 /** Hooks CooperationAI wrote are recognised by their command, whatever agent id they name. */
