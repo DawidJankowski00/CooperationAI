@@ -48,6 +48,15 @@ function splitLines(text: string): Line[] {
   return lines;
 }
 
+/**
+ * Whether the character at `i` inside a quoted value starts an escape that also covers the next
+ * character: `\x` in "double" quotes, `''` (one quote) in 'single' quotes.
+ */
+function isEscape(text: string, i: number, quote: string): boolean {
+  if (quote === '"') return text[i] === '\\';
+  return text[i] === "'" && text[i + 1] === "'";
+}
+
 /** Splits `rest` (everything after `key:`) into value and comment; a comment needs a space before `#`. */
 function splitComment(rest: string): { value: string; comment: string; commentColumn: number } {
   // A quote opens a quoted value or list item only where one starts (after spaces, "[" or ",").
@@ -56,7 +65,7 @@ function splitComment(rest: string): { value: string; comment: string; commentCo
   for (let i = 0; i < rest.length; i++) {
     const c = rest[i] as string;
     if (quote) {
-      if (c === '\\' && quote === '"') i++;
+      if (isEscape(rest, i, quote)) i++;
       else if (c === quote) quote = '';
       continue;
     }
@@ -106,7 +115,7 @@ function splitList(inner: string): string[] {
   for (let i = 0; i < inner.length; i++) {
     const c = inner[i];
     if (quote) {
-      if (c === '\\' && quote === '"') i++;
+      if (isEscape(inner, i, quote)) i++;
       else if (c === quote) quote = '';
     } else if ((c === '"' || c === "'") && inner.slice(start, i).trim() === '') {
       quote = c;

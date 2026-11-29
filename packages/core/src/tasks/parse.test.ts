@@ -101,3 +101,24 @@ describe('parseTaskFile', () => {
     ]);
   });
 });
+
+describe('whole numbers', () => {
+  it.each([
+    ['round: []', 'round'],
+    ['round: [1]', 'round'],
+    ['issue: [42]', 'issue'],
+    ['issue: twelve', 'issue'],
+    ['round: -1', 'round'],
+    ['round: 1.5', 'round'],
+  ])('reports "%s" on its line instead of guessing a number', (line, key) => {
+    const parsed = parseTaskFile(file([...minimal, line]), 'x.md');
+    expect(!parsed.ok && parsed.problems).toEqual([
+      { file: 'x.md', line: 5, key, reason: `"${key}" must be a whole number such as 0 or 12.` },
+    ]);
+  });
+
+  it('reads digits and keeps empty values empty', () => {
+    const parsed = parseTaskFile(file([...minimal, 'round: 2', 'issue:']));
+    expect(parsed.ok && [parsed.task.round, parsed.task.issue]).toEqual([2, null]);
+  });
+});

@@ -180,3 +180,15 @@ describe('broken front matter', () => {
     ]);
   });
 });
+
+describe("'' escapes in single quotes", () => {
+  it('do not end the value or start a comment', () => {
+    const doc = FrontMatter.parse("---\ntitle: 'it''s # not a comment'  # real\n---\n");
+    expect(doc.get('title')).toBe("it's # not a comment");
+  });
+
+  it('do not split a list item', () => {
+    const doc = FrontMatter.parse("---\nfiles: ['it''s, a', b]\n---\n");
+    expect(doc.get('files')).toEqual(["it's, a", 'b']);
+  });
+});

@@ -39,7 +39,25 @@ export const originSchema = z
 
 const optionalText = z.string().nullable().default(null);
 const list = <T extends z.ZodType<string>>(item: T) => z.array(item).default([]);
-const optionalCount = z.union([z.null(), z.coerce.number().int().nonnegative()]).default(null);
+/**
+ * A whole number written as digits (or a number from code). No coercion of lists or empty text:
+ * `round: []` or `issue: [42]` is reported, not read as 0 or 42. Empty stays null.
+ */
+const optionalCount = z
+  .unknown()
+  .default(null)
+  .transform((value, ctx): number | null => {
+    if (value === null || value === undefined) return null;
+    const n =
+      typeof value === 'number'
+        ? value
+        : typeof value === 'string' && /^\d+$/.test(value)
+          ? Number(value)
+          : NaN;
+    if (Number.isSafeInteger(n) && n >= 0) return n;
+    ctx.addIssue({ code: 'custom', message: 'must be a whole number such as 0 or 12' });
+    return z.NEVER;
+  });
 
 /**
  * The front matter of a task file. Unknown keys are kept (and written back untouched);
@@ -75,13 +93,7 @@ export const taskSchema = z.looseObject({
     .default(null),
   branch: optionalText,
   worktree: optionalText,
-  round: z.coerce
-    .number()
-    .int()
-    .nonnegative()
-    .nullable()
-    .default(null)
-    .transform((v) => v ?? 0),
+  round: optionalCount.transform((v) => v ?? 0),
   merged: optionalText,
   issue: optionalCount,
   blocked_reason: optionalText,

@@ -214,3 +214,20 @@ describe('owner steps', () => {
     });
   });
 });
+
+describe('epics', () => {
+  const allowedOnEpic = ['accept', 'block', 'unblock'];
+  for (const { action, from, actor, fields } of expected) {
+    const allowed = allowedOnEpic.includes(action.type);
+    it(`${action.type} on an epic is ${allowed ? 'allowed' : 'refused'}`, () => {
+      const epic = task({ ...fields, id: 'CA-E1', kind: 'epic', status: from[0] });
+      const result = transition(epic, action, actor);
+      expect(result.ok).toBe(allowed);
+      if (!allowed)
+        expect(result).toEqual({
+          ok: false,
+          reason: 'CA-E1 is an epic: work on its subtasks instead.',
+        });
+    });
+  }
+});

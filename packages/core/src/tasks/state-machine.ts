@@ -41,6 +41,12 @@ export const TRANSITIONS: Readonly<
   merge: { from: ['done'], by: 'owner' },
 };
 
+/**
+ * What can be done to an epic: it is never taken, written, reviewed or merged itself — it only
+ * groups subtasks and is done when all of them are merged (main plan §4.1, §4.5).
+ */
+export const EPIC_ACTIONS: readonly ActionType[] = ['accept', 'block', 'unblock'];
+
 const refuse = (reason: string): TransitionResult => ({ ok: false, reason });
 
 /**
@@ -50,6 +56,9 @@ const refuse = (reason: string): TransitionResult => ({ ok: false, reason });
  */
 export function transition(task: Task, action: TaskAction, actor: Actor): TransitionResult {
   if (isMerged(task)) return refuse(`${task.id} is already merged.`);
+  if (task.kind === 'epic' && !EPIC_ACTIONS.includes(action.type)) {
+    return refuse(`${task.id} is an epic: work on its subtasks instead.`);
+  }
   const rule = TRANSITIONS[action.type];
   if (!rule.from.includes(task.status)) {
     return refuse(`"${action.type}" is not possible while ${task.id} is ${task.status}.`);
