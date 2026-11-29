@@ -86,14 +86,13 @@ export async function act(
     }
   }
 
-  const check = authorize(loaded.task, action, actor, all);
-  if (!check.ok) throw new CliError(EXIT.refused, check.reason);
-
-  const { task } = await updateTaskFile(loaded.file, (document, current) => {
-    // The file may have changed since it was read: check again under the lock.
-    const again = authorize(current, action, actor, all);
-    if (!again.ok) throw new CliError(EXIT.refused, again.reason);
-    applyChanges(document, again.changes);
+  // The rules are checked on the file as it is under the lock, so a change another agent made
+  // a moment ago is taken into account.
+  const { task, result } = await updateTaskFile(loaded.file, (document, current) => {
+    const check = authorize(current, action, actor, all);
+    if (!check.ok) throw new CliError(EXIT.refused, check.reason);
+    applyChanges(document, check.changes);
+    return { from: current.status, changes: check.changes };
   });
 
   const actorId = actor.kind === 'owner' ? 'owner' : actor.id;
@@ -103,15 +102,15 @@ export async function act(
     actor: actorId,
     ...(actor.kind === 'agent' ? { actor_family: actor.family } : {}),
     task_id: task.id,
-    from: loaded.task.status,
+    from: result.from,
     to: task.status,
     note: action.type,
   });
   return {
     id: task.id,
     action: action.type,
-    from: loaded.task.status,
+    from: result.from,
     to: task.status,
-    changes: check.changes,
+    changes: result.changes,
   };
 }
