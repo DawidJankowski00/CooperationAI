@@ -28,6 +28,9 @@ export function Layout() {
                 {t('nav.progress')}
               </NavLink>
             </li>
+            <li>
+              <NavLink to={`/p/${encodeURIComponent(projectId)}/issues`}>{t('nav.issues')}</NavLink>
+            </li>
           </ul>
         </nav>
         <Settings />

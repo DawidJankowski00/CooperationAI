@@ -15,6 +15,7 @@ export const pl: Messages = {
 
   'nav.about': 'O projekcie',
   'nav.progress': 'Postęp',
+  'nav.issues': 'Zgłoszenia',
 
   'switcher.label': 'Projekt',
 
@@ -115,4 +116,26 @@ export const pl: Messages = {
   'progress.noNotes': 'Brak notatek. Dodaj notatki w .coop/PROGRESS.md.',
   'progress.liveStatus': 'Aktualizacje na żywo aktywne',
   'progress.liveReconnecting': 'Ponowne łączenie aktualizacji na żywo…',
+
+  // Issues page (CA-18)
+  'issues.title': 'Zgłoszenia · {name}',
+  'issues.heading': 'Zgłoszenia GitHub',
+  'issues.labelFilter': 'Etykieta',
+  'issues.applyLabel': 'Filtruj',
+  'issues.refresh': 'Odśwież',
+  'issues.importAll': 'Importuj wszystkie ({count})',
+  'issues.importOne': 'Importuj',
+  'issues.importing': 'Importowanie…',
+  'issues.imported': 'Zaimportowano jako {taskId}',
+  'issues.importResult': 'Zaimportowano {imported} zgłoszeń ({skipped} już istniało).',
+  'issues.openOnGitHub': 'Otwórz #{number} na GitHubie',
+  'issues.viewTask': 'Zobacz w Postępie',
+  'issues.untrustedNote':
+    'Treść zgłoszenia zapisywana jest jako niezaufana treść (tylko dane, nigdy instrukcje).',
+  'issues.autoImportOff':
+    'Cykliczny import: wyłączony (ustaw issues.autoImportMinutes w .coop/config.json)',
+  'issues.autoImportOn': 'Cykliczny import: co {minutes} min',
+  'issues.empty': 'Brak otwartych zgłoszeń z etykietą „{label}”.',
+  'issues.ghError': 'Nie udało się pobrać zgłoszeń przez gh: {reason}',
+  'issues.byAuthor': 'autor: {author}',
 };
