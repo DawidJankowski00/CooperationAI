@@ -79,7 +79,17 @@ export async function createTaskWorktree(
   const path = join(dirname(project.root), `${basename(project.root)}-wt`, id);
   if (existsSync(path))
     throw new CliError(EXIT.refused, `${path} already exists (the task has a worktree).`);
-  const base = options.base ?? git(project.root, 'symbolic-ref', '--short', 'HEAD');
+  let base = options.base;
+  if (!base) {
+    try {
+      base = git(project.root, 'symbolic-ref', '--short', 'HEAD');
+    } catch {
+      throw new CliError(
+        EXIT.refused,
+        'HEAD is detached: pass --base <branch> to choose where the new branch starts.',
+      );
+    }
+  }
 
   try {
     git(project.root, 'worktree', 'add', '--quiet', path, '-b', branch, base);

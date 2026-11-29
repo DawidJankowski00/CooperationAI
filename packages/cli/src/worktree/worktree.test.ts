@@ -108,6 +108,16 @@ describe('coop worktree', () => {
     expect((await p.coop('worktree')).code).toBe(2);
   });
 
+  it('refuses cleanly on a detached HEAD without --base', async () => {
+    p = testProject();
+    p.task('CA-07', { title: 'Progress view' });
+    await p.coop('connect');
+    p.git('checkout', '--detach', '--quiet', 'HEAD');
+    const refused = await p.coop('worktree', 'CA-07');
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain('detached');
+  });
+
   it('agents in the worktree reach the board of the main checkout', async () => {
     p = testProject();
     p.task('CA-07', { title: 'Progress view' });
