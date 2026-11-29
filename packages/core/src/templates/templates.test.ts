@@ -123,4 +123,10 @@ describe('role prompts', () => {
     expect(pl).toContain(`(jest ich ${NEVER_BREAK.length})`);
     expect(rolePrompt('repair', 'pl', p)).toContain('Jest tylko jedna runda poprawek.');
   });
+
+  it('writes the rules path with forward slashes even when projectRoot has backslashes', () => {
+    const win = { ...p, projectRoot: 'C:\\dev\\demo' };
+    expect(rolePrompt('author', 'en', win)).toContain('`C:/dev/demo/.coop/AGENTS.md`');
+    expect(rolePrompt('author', 'pl', win)).toContain('`C:/dev/demo/.coop/AGENTS.md`');
+  });
 });

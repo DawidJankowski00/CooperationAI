@@ -130,11 +130,19 @@ function prepareRoot(options: ConnectOptions, report: Pick<ConnectReport, 'creat
       );
     }
     const into = resolve(options.cwd, options.into);
-    if (existsSync(into) && readdirSync(into).length > 0) {
-      throw new CliError(
-        EXIT.refused,
-        `${into} is not empty: choose an empty or new folder for the clone.`,
-      );
+    if (existsSync(into)) {
+      if (!statSync(into).isDirectory()) {
+        throw new CliError(
+          EXIT.refused,
+          `${into} is a file, not a folder: choose an empty or new folder for the clone.`,
+        );
+      }
+      if (readdirSync(into).length > 0) {
+        throw new CliError(
+          EXIT.refused,
+          `${into} is not empty: choose an empty or new folder for the clone.`,
+        );
+      }
     }
     try {
       git(options.cwd, 'clone', '--quiet', target, into);
@@ -335,9 +343,11 @@ export async function connectProject(options: ConnectOptions): Promise<ConnectRe
 
   // Machine registry (outside the project).
   const registryOptions: RegistryOptions = { env: options.env };
-  const known = (await readRegistry(registryOptions)).projects.some(
-    (p) => resolve(p.path).toLowerCase() === root.toLowerCase(),
-  );
+  const samePath = (a: string, b: string) =>
+    process.platform === 'win32'
+      ? resolve(a).toLowerCase() === resolve(b).toLowerCase()
+      : resolve(a) === resolve(b);
+  const known = (await readRegistry(registryOptions)).projects.some((p) => samePath(p.path, root));
   const entry = await registerProject({ path: root, name }, registryOptions);
   report.registry = { id: entry.id, added: !known };
   return report;

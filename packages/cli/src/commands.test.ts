@@ -1,10 +1,15 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { request } from 'node:http';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { openProject } from './project.js';
+import { openProject } from '@cooperationai/core';
 import { startProgressServer } from './serve.js';
 import { NOW, testProject, type TestProject } from './test-project.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 let p: TestProject;
 afterEach(() => p.remove());
@@ -201,6 +206,7 @@ describe('task new', () => {
     );
     expect(agent.code).toBe(1);
     expect(agent.err).toContain('3–7 sub-points');
+    expect(agent.err).toContain('definition of done');
     expect((await p.coop('task', 'new', '--title', 'X', '--depends', 'CA-99')).code).toBe(3);
   });
 
@@ -228,6 +234,8 @@ describe('task new', () => {
       'a/**',
       '--scope',
       'a;b;c',
+      '--done',
+      'unit test passes',
       '--json',
     );
     expect(JSON.parse(result.out)).toMatchObject({ id: 'CA-08', status: 'proposed' });
@@ -291,6 +299,34 @@ describe('serve', () => {
       expect((await get(`${url}nope`)).status).toBe(404);
     } finally {
       server.close();
+    }
+  });
+});
+
+describe('mcp', () => {
+  it('coop mcp answers MCP initialize over stdio (DoD)', async () => {
+    p = fixture();
+    const bin = join(here, 'bin.ts');
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [
+        '--conditions=source',
+        '--import',
+        import.meta.resolve('tsx'),
+        bin,
+        'mcp',
+        '--project',
+        p.root,
+      ],
+      stderr: 'pipe',
+    });
+    const client = new Client({ name: 'cli-mcp-test', version: '0.0.1' });
+    await client.connect(transport);
+    try {
+      const { tools } = await client.listTools();
+      expect(tools.map((t) => t.name)).toContain('coop_hello');
+    } finally {
+      await client.close();
     }
   });
 });

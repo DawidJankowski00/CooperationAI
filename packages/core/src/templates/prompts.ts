@@ -16,12 +16,14 @@ export interface PromptContext {
   worktree?: string | null;
 }
 
+const rulesPathOf = (c: PromptContext) => `${c.projectRoot.replaceAll('\\', '/')}/${RULES_FILE}`;
+
 const T = {
   en: {
     intro: (c: PromptContext) =>
       `You work as **${c.agent}** (model family **${c.family}**) on the project in \`${c.projectRoot}\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.`,
     first: (c: PromptContext) =>
-      `Before anything: read \`${c.projectRoot}/${RULES_FILE}\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are ${NEVER_BREAK.length}).`,
+      `Before anything: read \`${rulesPathOf(c)}\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are ${NEVER_BREAK.length}).`,
     author: (c: PromptContext) =>
       `Your task: **${c.taskId} — ${c.taskTitle}** (you are the author).\n- Say hello (\`coop_hello\`), then take it: \`coop_take_task ${c.taskId}\` (or \`coop take ${c.taskId} --as ${c.agent}\`).\n- Create the worktree: \`coop worktree ${c.taskId} --branch <type>/<name>\` and work only there.\n- Only the scope; work outside it becomes a new task. Tests, and a sabotage proof for every fix and guard.\n- Run the checks, then \`coop_submit_for_review\` with your log.`,
     reviewer: (c: PromptContext) =>
@@ -34,7 +36,7 @@ const T = {
     intro: (c: PromptContext) =>
       `Pracujesz jako **${c.agent}** (rodzina modeli **${c.family}**) przy projekcie w \`${c.projectRoot}\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.`,
     first: (c: PromptContext) =>
-      `Zanim cokolwiek zrobisz: przeczytaj w całości \`${c.projectRoot}/${RULES_FILE}\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich ${NEVER_BREAK.length}).`,
+      `Zanim cokolwiek zrobisz: przeczytaj w całości \`${rulesPathOf(c)}\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich ${NEVER_BREAK.length}).`,
     author: (c: PromptContext) =>
       `Twoje zadanie: **${c.taskId} — ${c.taskTitle}** (jesteś autorem).\n- Przedstaw się (\`coop_hello\`), potem weź zadanie: \`coop_take_task ${c.taskId}\` (albo \`coop take ${c.taskId} --as ${c.agent}\`).\n- Utwórz worktree: \`coop worktree ${c.taskId} --branch <typ>/<nazwa>\` i pracuj tylko tam.\n- Tylko zakres zadania; praca spoza niego to nowe zadanie. Testy i dowód sabotażu dla każdej poprawki i zabezpieczenia.\n- Uruchom sprawdzenia, potem \`coop_submit_for_review\` z logiem.`,
     reviewer: (c: PromptContext) =>

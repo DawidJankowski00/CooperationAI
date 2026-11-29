@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import {
@@ -646,5 +647,12 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
     }),
   );
 
+  return server;
+}
+
+/** Starts the CooperationAI MCP server connected to stdio (used by `coop mcp` and `coop-mcp`). */
+export async function runStdioMcpServer(options: CoopMcpOptions): Promise<McpServer> {
+  const server = createCoopMcpServer(options);
+  await server.connect(new StdioServerTransport());
   return server;
 }

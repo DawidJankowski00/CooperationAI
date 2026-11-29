@@ -1,5 +1,4 @@
-import { authorFamily, type Task, type TaskState } from '@cooperationai/core';
-import type { ProjectState } from './project.js';
+import { authorFamily, type ProjectState, type Task, type TaskState } from '@cooperationai/core';
 
 export interface BoardRow {
   id: string;

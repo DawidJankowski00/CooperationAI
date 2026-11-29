@@ -1,15 +1,28 @@
 import { parseArgs, type ParseArgsConfig } from 'node:util';
-import { ownerActor } from './actors.js';
-import { askOwner, createTask } from './authoring.js';
+import {
+  addQuestions,
+  applyAction,
+  CoopError,
+  createTasks,
+  loadProjectState,
+  openProject,
+  type Actor,
+  type TaskAction,
+} from '@cooperationai/core';
+import { runStdioMcpServer } from '@cooperationai/mcp';
+import { ownerActor, resolveAgent } from './actors.js';
 import { boardRows, formatTable, mine } from './board.js';
 import { connectProject, formatReport } from './connect/connect.js';
 import { createTaskWorktree, formatWorktreeReport } from './worktree/worktree.js';
 import { CliError, EXIT, type ExitCode, type Io } from './io.js';
 import { writeProgress } from './progress.js';
-import { loadState, openProject } from './project.js';
 import { openBrowser, startProgressServer } from './serve.js';
-import { act, resolveAgent } from './workflow.js';
-import type { Actor, TaskAction } from '@cooperationai/core';
+
+const EXIT_BY_KIND = {
+  refused: EXIT.refused,
+  usage: EXIT.usage,
+  not_found: EXIT.notFound,
+} as const;
 
 export const HELP = `coop — CooperationAI from the command line
 
@@ -28,6 +41,7 @@ Owner
   block <id> --reason <text>      block a task; unblock <id> --to <status>
   task new --title <t> [...]      a new task with the next free number
   worktree <id> [--branch t/name] the task's worktree next to the repo, with the rules for agents
+  mcp [--project <folder>]        start the MCP server over stdio
 
 Agents (without MCP) — add --as <agent> [--family <f>] or set COOP_AGENT / COOP_FAMILY
   take <id>                       start writing a ready task
@@ -39,7 +53,7 @@ Agents (without MCP) — add --as <agent> [--family <f>] or set COOP_AGENT / COO
   task new … --as <agent>         a task you found outside your own
 
 task new options: --title, --area, --depends CA-01,CA-02, --files "a/**,b", --estimate 1d,
-  --scope "first;second;third", --goal <text>, --parent CA-E1, --epic
+  --scope "first;second;third", --done "how it is checked", --goal <text>, --parent CA-E1, --epic
 
 Every command: --project <folder> (default: found from the current folder), --json
 Exit codes: 0 done · 1 refused by the rules · 2 wrong command line · 3 no project, task or file
@@ -62,6 +76,7 @@ const OPTIONS = {
   files: { type: 'string' },
   estimate: { type: 'string' },
   scope: { type: 'string' },
+  done: { type: 'string' },
   goal: { type: 'string' },
   parent: { type: 'string' },
   epic: { type: 'boolean' },
@@ -109,6 +124,14 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
       print(report, formatReport(report));
       return EXIT.ok;
     }
+    if (command === 'mcp') {
+      await runStdioMcpServer({
+        cwd: io.cwd,
+        ...(values.project ? { project: values.project } : {}),
+        now: io.now,
+      });
+      return EXIT.ok;
+    }
     const project = await openProject(io.cwd, values.project);
     const agentActor = (): Actor & { kind: 'agent' } => {
       const agent = resolveAgent(values.as, values.family, io.env);
@@ -124,15 +147,15 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
       return id;
     };
     const step = async (action: TaskAction, actor: Actor) => {
-      const result = await act(project, needId(), action, actor, io.now());
-      await writeProgress(project, loadState(project), io.now());
+      const result = await applyAction(project, needId(), action, actor, io.now());
+      await writeProgress(project, loadProjectState(project), io.now());
       print(result, `${result.id}: ${result.from} → ${result.to} (${action.type}).\n`);
       return EXIT.ok;
     };
 
     switch (command) {
       case 'board': {
-        const state = loadState(project);
+        const state = loadProjectState(project);
         if (values.mine) {
           const agent = resolveAgent(values.mine, values.family, io.env);
           const result = mine(state, agent.id, agent.family);
@@ -170,7 +193,11 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
         return EXIT.ok;
       }
       case 'progress': {
-        const { md, html, view } = await writeProgress(project, loadState(project), io.now());
+        const { md, html, view } = await writeProgress(
+          project,
+          loadProjectState(project),
+          io.now(),
+        );
         print(
           { md, html, progress: view.progress },
           `${view.progress.percent} % merged (${view.progress.mergedDays} of ${view.progress.totalDays} d). Wrote ${md} and ${html}.\n`,
@@ -219,10 +246,11 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
       case 'ask': {
         const agent =
           values.as || io.env['COOP_AGENT'] ? resolveAgent(values.as, values.family, io.env) : null;
-        const result = await askOwner(project, rest.join(' '), agent);
+        const [result] = await addQuestions(project, [rest.join(' ')], agent);
+        const added = result as { id: string; text: string };
         print(
-          result,
-          `Added ${result.id} to ${project.planFile}. Tasks can wait for it with blocked_by: [${result.id}].\n`,
+          added,
+          `Added ${added.id} to ${project.planFile}. Tasks can wait for it with blocked_by: [${added.id}].\n`,
         );
         return EXIT.ok;
       }
@@ -231,22 +259,27 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
           throw new CliError(EXIT.usage, 'Did you mean "coop task new --title …"?');
         const agent =
           values.as || io.env['COOP_AGENT'] ? resolveAgent(values.as, values.family, io.env) : null;
-        const result = await createTask(
+        const created = await createTasks(
           project,
-          {
-            title: values.title ?? '',
-            dependsOn: csv(values.depends).map((d) => d.toUpperCase()),
-            files: csv(values.files),
-            scope: csv(values.scope, ';'),
-            ...(values.area ? { area: values.area } : {}),
-            ...(values.estimate ? { estimate: values.estimate } : {}),
-            ...(values.goal ? { goal: values.goal } : {}),
-            ...(values.parent ? { parent: values.parent.toUpperCase() } : {}),
-            ...(values.epic ? { epic: true } : {}),
-          },
+          [
+            {
+              title: values.title ?? '',
+              dependsOn: csv(values.depends).map((d) => d.toUpperCase()),
+              files: csv(values.files),
+              scope: csv(values.scope, ';'),
+              definitionOfDone: csv(values.done, ';'),
+              ...(values.area ? { area: values.area } : {}),
+              ...(values.estimate ? { estimate: values.estimate } : {}),
+              ...(values.goal ? { goal: values.goal } : {}),
+              ...(values.parent ? { parent: values.parent.toUpperCase() } : {}),
+              ...(values.epic ? { kind: 'epic' as const } : {}),
+            },
+          ],
           agent,
+          io.now(),
         );
-        await writeProgress(project, loadState(project), io.now());
+        const result = created.tasks[0] as { id: string; file: string; status: string };
+        await writeProgress(project, loadProjectState(project), io.now());
         print(result, `Created ${result.id} (${result.status}): ${result.file}\n`);
         return EXIT.ok;
       }
@@ -257,14 +290,16 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
     const known =
       error instanceof CliError
         ? error
-        : error instanceof Error &&
-            'code' in error &&
-            error.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION'
-          ? new CliError(EXIT.usage, `${error.message} See "coop help".`)
+        : error instanceof CoopError
+          ? new CliError(EXIT_BY_KIND[error.kind], error.message)
           : error instanceof Error &&
-              /^ERR_PARSE_ARGS/.test(String((error as { code?: unknown }).code))
-            ? new CliError(EXIT.usage, error.message)
-            : null;
+              'code' in error &&
+              error.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION'
+            ? new CliError(EXIT.usage, `${error.message} See "coop help".`)
+            : error instanceof Error &&
+                /^ERR_PARSE_ARGS/.test(String((error as { code?: unknown }).code))
+              ? new CliError(EXIT.usage, error.message)
+              : null;
     if (!known) throw error;
     io.stderr(
       json

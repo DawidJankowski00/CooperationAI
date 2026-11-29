@@ -40,28 +40,30 @@ export interface NewTaskInput {
  * An epic only needs a title. A task needs an estimate of at most 2 days, 3–7 sub-points, the
  * files it changes and a definition of done.
  */
-export function sizingProblems(input: NewTaskInput): string[] {
+export function sizingProblems(input: NewTaskInput, options: { strict?: boolean } = {}): string[] {
+  const strict = options.strict ?? true;
   if (input.kind === 'epic') return input.title.trim() ? [] : ['An epic needs a title.'];
   const problems: string[] = [];
   const name = input.title.trim() || '(untitled)';
   if (!input.title.trim()) problems.push('A task needs a title.');
-  if (!input.estimate) problems.push(`${name}: give an estimate such as 0.5d or 1d.`);
-  else if (!/^\d+(\.\d+)?d$/.test(input.estimate))
+  if (!input.estimate) {
+    if (strict) problems.push(`${name}: give an estimate such as 0.5d or 1d.`);
+  } else if (!/^\d+(\.\d+)?d$/.test(input.estimate)) {
     problems.push(`${name}: the estimate is days such as 0.5d or 1d, not "${input.estimate}".`);
-  else if (Number.parseFloat(input.estimate) > MAX_TASK_DAYS) {
+  } else if (Number.parseFloat(input.estimate) > MAX_TASK_DAYS) {
     problems.push(
       `${name}: ${input.estimate} is too big for one task — split it into tasks of 0.5–1.5 d, or make an epic with subtasks.`,
     );
   }
   const scope = input.scope.filter((s) => s.trim());
-  if (scope.length < MIN_SCOPE_ITEMS || scope.length > MAX_SCOPE_ITEMS) {
+  if ((strict && scope.length < MIN_SCOPE_ITEMS) || scope.length > MAX_SCOPE_ITEMS) {
     problems.push(
       `${name}: list ${MIN_SCOPE_ITEMS}–${MAX_SCOPE_ITEMS} sub-points (scope), not ${scope.length}.`,
     );
   }
-  if (input.files.filter((f) => f.trim()).length === 0)
+  if (strict && input.files.filter((f) => f.trim()).length === 0)
     problems.push(`${name}: name the files it changes (glob patterns).`);
-  if (input.definitionOfDone.filter((d) => d.trim()).length === 0)
+  if (strict && input.definitionOfDone.filter((d) => d.trim()).length === 0)
     problems.push(`${name}: say how it is checked (definition of done).`);
   return problems;
 }
@@ -163,7 +165,7 @@ export async function createTasks(
   questions: readonly NewQuestionInput[] = [],
 ): Promise<{ tasks: CreatedTask[]; questions: { key: string | null; id: string }[] }> {
   if (items.length === 0) throw new CoopError('usage', 'Nothing to create.');
-  const problems = items.flatMap((item) => sizingProblems(item));
+  const problems = items.flatMap((item) => sizingProblems(item, { strict: agent !== null }));
   const keys = [...items.map((i) => i.key), ...questions.map((q) => q.key)].filter(
     (k): k is string => !!k,
   );
@@ -209,6 +211,7 @@ export async function createTasks(
 
     const resolve = (ref: string) => idOf.get(ref) ?? ref.trim().toUpperCase();
     const errors: string[] = [];
+    let onlyMissingRefs = true;
     const newTasks: Task[] = [];
     const rendered: {
       id: string;
@@ -229,15 +232,20 @@ export async function createTasks(
       const parent = item.parent ? resolve(item.parent) : null;
       const blockedBy = (item.blockedBy ?? []).map((q) => idOf.get(q) ?? q.trim().toUpperCase());
       for (const dep of [...dependsOn, ...(parent ? [parent] : [])]) {
-        if (!taskIdSchema.safeParse(dep).success || !taken.has(dep))
+        if (!taskIdSchema.safeParse(dep).success || !taken.has(dep)) {
+          if (!taskIdSchema.safeParse(dep).success) onlyMissingRefs = false;
           errors.push(`${item.title}: "${dep}" is not a task of this project or of this plan.`);
+        }
       }
       for (const q of blockedBy)
-        if (!knownQuestions.has(q))
+        if (!knownQuestions.has(q)) {
+          onlyMissingRefs = false;
           errors.push(`${item.title}: there is no owner question "${q}".`);
+        }
       const text = renderTask(id, item, { dependsOn, parent, blockedBy }, origin, status);
       const parsed = parseTaskFile(text, id);
       if (!parsed.ok) {
+        onlyMissingRefs = false;
         errors.push(...parsed.problems.map((p) => `${item.title}: ${p.reason}`));
         continue;
       }
@@ -251,11 +259,14 @@ export async function createTasks(
           problem.kind === 'cycle' ||
           problem.kind === 'parent_not_epic' ||
           problem.kind === 'missing_parent'
-        )
+        ) {
+          onlyMissingRefs = false;
           errors.push(problem.message);
+        }
       }
     }
-    if (errors.length) throw new CoopError('refused', errors.join('\n'));
+    if (errors.length)
+      throw new CoopError(onlyMissingRefs ? 'not_found' : 'refused', errors.join('\n'));
 
     // Everything is valid: write the files (new names only, never over an existing file).
     const written: string[] = [];
