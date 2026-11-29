@@ -557,3 +557,176 @@ process.stdout.write(JSON.stringify(filtered));
     expect(linkedTaskId).not.toBeNull();
   });
 });
+
+describe('Task & Dispatch endpoints (CA-09)', () => {
+  it('enforces per-run token (401) on reviewer-family, create task, and edit task routes', async () => {
+    const { port } = await startTestServer();
+    const jsonHeaders = { 'content-type': 'application/json' };
+
+    const r1 = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks/CA-02/reviewer-family',
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ family: 'gemini' }),
+    });
+    expect(r1.status).toBe(401);
+
+    const r2 = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks',
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ title: 'Unauthorized task' }),
+    });
+    expect(r2.status).toBe(401);
+
+    const r3 = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks/CA-02',
+      method: 'PATCH',
+      headers: jsonHeaders,
+      body: JSON.stringify({ title: 'Unauthorized edit' }),
+    });
+    expect(r3.status).toBe(401);
+  });
+
+  it('refuses reserving the author family as reviewer (409) and allows another family (200)', async () => {
+    makeTask('CA-05', {
+      status: 'review',
+      author: 'claude-code',
+      author_family: 'claude',
+      estimate: '1d',
+    });
+    const { port, token } = await startTestServer();
+    const authHeaders = { 'content-type': 'application/json', 'x-coop-token': token };
+
+    const refused = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks/CA-05/reviewer-family',
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ family: 'claude' }),
+    });
+    expect(refused.status).toBe(409);
+    expect(JSON.parse(refused.body).error).toContain('cannot be "claude"');
+
+    const ok = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks/CA-05/reviewer-family',
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ family: 'gemini' }),
+    });
+    expect(ok.status).toBe(200);
+    expect(JSON.parse(ok.body)).toEqual({ id: 'CA-05', reviewer_family: 'gemini' });
+
+    const onDisk = readFileSync(join(projectDir, '.coop', 'tasks', 'CA-05-task.md'), 'utf8');
+    expect(onDisk).toContain('reviewer_family: gemini');
+
+    const detail = await rawHttp({ port, path: '/api/v1/projects/demo/tasks/CA-05' });
+    const events = JSON.parse(detail.body).events as { type: string; note?: string }[];
+    expect(events.some((e) => e.type === 'note' && e.note === 'reviewer_family:gemini')).toBe(true);
+  });
+
+  it('creates a new task by hand (201) and writes it to disk', async () => {
+    const { port, token } = await startTestServer();
+    const authHeaders = { 'content-type': 'application/json', 'x-coop-token': token };
+
+    const created = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks',
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        title: 'Manual task from UI',
+        area: 'Core',
+        estimate: '0.5d',
+        dependsOn: ['CA-01'],
+        files: ['packages/core/src/**'],
+        scope: ['One', 'Two', 'Three'],
+        definitionOfDone: ['Tests pass'],
+      }),
+    });
+    expect(created.status).toBe(201);
+    const body = JSON.parse(created.body) as { id: string; status: string };
+    expect(body.id).toBe('CA-05');
+    expect(body.status).toBe('todo');
+
+    const detail = await rawHttp({ port, path: `/api/v1/projects/demo/tasks/${body.id}` });
+    expect(detail.status).toBe(200);
+    expect(JSON.parse(detail.body).task.title).toBe('Manual task from UI');
+  });
+
+  it('edits a task by hand (200) and rejects cycles (409), unknown deps (400), and invalid estimates (400 without path)', async () => {
+    const { port, token } = await startTestServer();
+    const authHeaders = { 'content-type': 'application/json', 'x-coop-token': token };
+
+    // Valid edit written to disk.
+    const edited = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks/CA-02',
+      method: 'PATCH',
+      headers: authHeaders,
+      body: JSON.stringify({
+        title: 'Edited CA-02',
+        area: 'Server',
+        estimate: '1.5d',
+        depends_on: ['CA-01'],
+        files: ['packages/server/src/**'],
+        body: '# CA-02 — Edited CA-02\n\n## Goal\n\nUpdated body.\n',
+      }),
+    });
+    expect(edited.status).toBe(200);
+    const onDisk = readFileSync(join(projectDir, '.coop', 'tasks', 'CA-02-task.md'), 'utf8');
+    expect(onDisk).toContain('title: Edited CA-02');
+    expect(onDisk).toContain('estimate: 1.5d');
+    expect(onDisk).toContain('Updated body.');
+
+    // Cycle: CA-02 already depends on CA-01, so making CA-01 depend on CA-02 creates a cycle.
+    const cycle = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks/CA-01',
+      method: 'PATCH',
+      headers: authHeaders,
+      body: JSON.stringify({ depends_on: ['CA-02'] }),
+    });
+    expect(cycle.status).toBe(409);
+    expect(JSON.parse(cycle.body).error).toContain('wait for each other');
+
+    // Unknown dependency CA-77.
+    const unknownDep = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks/CA-02',
+      method: 'PATCH',
+      headers: authHeaders,
+      body: JSON.stringify({ depends_on: ['CA-77'] }),
+    });
+    expect(unknownDep.status).toBe(400);
+    expect(JSON.parse(unknownDep.body).error).toContain('CA-77');
+
+    // Invalid estimate "abc" -> 400 and does not leak absolute file path.
+    const badEstimate = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks/CA-02',
+      method: 'PATCH',
+      headers: authHeaders,
+      body: JSON.stringify({ estimate: 'abc' }),
+    });
+    expect(badEstimate.status).toBe(400);
+    const badErr = JSON.parse(badEstimate.body).error as string;
+    expect(badErr).toContain('abc');
+    expect(badErr).not.toContain(projectDir);
+
+    // Oversized estimate "5d" -> 400 sizing message.
+    const bigEstimate = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks/CA-02',
+      method: 'PATCH',
+      headers: authHeaders,
+      body: JSON.stringify({ estimate: '5d' }),
+    });
+    expect(bigEstimate.status).toBe(400);
+    expect(JSON.parse(bigEstimate.body).error).toContain('5d');
+  });
+});

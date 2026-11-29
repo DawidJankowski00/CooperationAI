@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
-import { rolePrompt, type Role, type TaskStatus } from '@cooperationai/core';
+import { rolePrompt, type Role, type TaskStatus } from '@cooperationai/core/browser';
 import type { TaskDetailSnapshot } from '../api/contract.js';
 import { useApi, useLoad } from '../api/use-api.js';
 import { NotFound } from '../app/common.js';

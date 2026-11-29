@@ -6,7 +6,7 @@ import {
   type PromptLanguage,
   type Role,
   type Task,
-} from '@cooperationai/core';
+} from '@cooperationai/core/browser';
 
 export interface AdapterOption {
   id: string;
@@ -32,17 +32,25 @@ export interface AssignmentCheck {
 
 /** Checks a proposed task + role + agent family pairing against the family and file-overlap rules. */
 export function checkAssignmentRules(
-  task: Pick<Task, 'id' | 'author' | 'author_family' | 'files'>,
+  task: Pick<Task, 'id' | 'author' | 'author_family' | 'files'> & {
+    reviewer_family?: string | null;
+  },
   role: Role,
   agentFamily: string,
   otherTasks: readonly Pick<Task, 'id' | 'files'>[],
 ): AssignmentCheck {
   const authFam = authorFamily(task);
   const famLower = agentFamily.trim().toLowerCase();
+  const reservedReviewerFam = task.reviewer_family?.trim().toLowerCase() || null;
   const familyConflict =
     role === 'reviewer' && authFam !== null && famLower !== '' && authFam.toLowerCase() === famLower
       ? { authorFamily: authFam, reviewerFamily: famLower }
-      : null;
+      : role === 'author' &&
+          reservedReviewerFam !== null &&
+          famLower !== '' &&
+          reservedReviewerFam === famLower
+        ? { authorFamily: famLower, reviewerFamily: reservedReviewerFam }
+        : null;
 
   const fileOverlaps: AssignmentCheck['fileOverlaps'] = [];
   if (role === 'author') {

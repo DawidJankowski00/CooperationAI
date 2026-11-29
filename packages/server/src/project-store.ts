@@ -13,6 +13,7 @@ import {
   declareAgent,
   defaultProjectConfig,
   eventsLogPath,
+  InvalidTaskFileError,
   listRegisteredProjects,
   parseOwnerQuestions,
   parseTaskFile,
@@ -20,6 +21,8 @@ import {
   readEvents,
   readProjectConfig,
   scopeChecklist,
+  sizingProblems,
+  taskIdSchema,
   taskOverlap,
   TaskGraph,
   toolOf,
@@ -370,11 +373,9 @@ export class ProjectStore {
     });
     await appendEvent(eventsLogPath(project.root), {
       at: now.toISOString(),
-      type: 'status_change',
+      type: 'note',
       actor: 'owner',
       task_id: task.id,
-      from: task.status,
-      to: task.status,
       note: cleaned ? `reviewer_family:${cleaned}` : 'reviewer_family:clear',
     });
     return { id: task.id, reviewer_family: task.reviewer_family };
@@ -418,24 +419,101 @@ export class ProjectStore {
     const loaded = state.tasks.find((t) => t.task.id === wanted);
     if (!loaded) throw new ServerActionError(404, `There is no task ${wanted}.`);
 
-    const { task } = await updateTaskFile(loaded.file, (doc) => {
-      if (patch.title !== undefined) doc.set('title', patch.title.trim());
-      if (patch.area !== undefined) doc.set('area', patch.area?.trim() || null);
-      if (patch.estimate !== undefined) doc.set('estimate', patch.estimate?.trim() || null);
-      if (patch.depends_on !== undefined)
-        doc.set('depends_on', patch.depends_on.map((d) => d.trim().toUpperCase()).filter(Boolean));
-      if (patch.files !== undefined)
-        doc.set('files', patch.files.map((f) => f.trim()).filter(Boolean));
-      if (patch.body !== undefined) doc.body = patch.body;
-    });
+    const nextTitle = patch.title !== undefined ? patch.title.trim() : loaded.task.title;
+    if (!nextTitle) {
+      throw new ServerActionError(400, 'A task needs a title.');
+    }
+
+    const nextEstimate =
+      patch.estimate !== undefined ? patch.estimate?.trim() || null : loaded.task.estimate;
+    if (nextEstimate !== null) {
+      if (loaded.task.kind === 'epic') {
+        if (!/^\d+(\.\d+)?d$/.test(nextEstimate)) {
+          throw new ServerActionError(
+            400,
+            `${nextTitle}: the estimate is days such as 0.5d or 1d, not "${nextEstimate}".`,
+          );
+        }
+      } else {
+        const problems = sizingProblems(
+          {
+            title: nextTitle,
+            kind: loaded.task.kind,
+            estimate: nextEstimate,
+            scope: [],
+            definitionOfDone: [],
+            dependsOn: [],
+            files: [],
+          },
+          { strict: false },
+        );
+        if (problems.length > 0) {
+          throw new ServerActionError(400, problems.join(' '));
+        }
+      }
+    }
+
+    let nextDepends: string[] | undefined;
+    if (patch.depends_on !== undefined) {
+      const normalizedDepends = [
+        ...new Set(patch.depends_on.map((d) => d.trim().toUpperCase()).filter(Boolean)),
+      ];
+      nextDepends = normalizedDepends;
+      const knownIds = new Set(state.tasks.map((t) => t.task.id));
+      for (const dep of normalizedDepends) {
+        const parsed = taskIdSchema.safeParse(dep);
+        if (!parsed.success) {
+          throw new ServerActionError(
+            400,
+            `Invalid dependency "${dep}": ${parsed.error.issues[0]?.message ?? 'invalid task id'}.`,
+          );
+        }
+        if (dep === loaded.task.id) {
+          throw new ServerActionError(409, `${loaded.task.id} cannot depend on itself.`);
+        }
+        if (!knownIds.has(dep)) {
+          throw new ServerActionError(
+            400,
+            `Unknown dependency "${dep}": no such task in this project.`,
+          );
+        }
+      }
+      const candidateTasks = state.tasks.map((t) =>
+        t.task.id === loaded.task.id ? { ...t.task, depends_on: normalizedDepends } : t.task,
+      );
+      const candidateGraph = new TaskGraph(candidateTasks);
+      const cycleProblem = candidateGraph.problems.find((p) => p.kind === 'cycle');
+      if (cycleProblem) {
+        throw new ServerActionError(409, cycleProblem.message);
+      }
+    }
+
+    let updatedTask: Task;
+    try {
+      const { task } = await updateTaskFile(loaded.file, (doc) => {
+        if (patch.title !== undefined) doc.set('title', nextTitle);
+        if (patch.area !== undefined) doc.set('area', patch.area?.trim() || null);
+        if (patch.estimate !== undefined) doc.set('estimate', nextEstimate);
+        if (nextDepends !== undefined) doc.set('depends_on', nextDepends);
+        if (patch.files !== undefined)
+          doc.set('files', patch.files.map((f) => f.trim()).filter(Boolean));
+        if (patch.body !== undefined) doc.body = patch.body;
+      });
+      updatedTask = task;
+    } catch (error) {
+      if (error instanceof InvalidTaskFileError) {
+        throw new ServerActionError(400, error.problems.map((p) => p.reason).join(' '));
+      }
+      throw error;
+    }
     await appendEvent(eventsLogPath(project.root), {
       at: now.toISOString(),
       type: 'note',
       actor: 'owner',
-      task_id: task.id,
+      task_id: updatedTask.id,
       note: 'edited',
     });
-    return { id: task.id };
+    return { id: updatedTask.id };
   }
 
   /** Owner action: sets or clears `assignee` on a task under its per-file lock. */

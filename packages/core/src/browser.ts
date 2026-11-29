@@ -1,0 +1,10 @@
+/** Browser-safe subset of `@cooperationai/core` (zero Node.js built-in imports). */
+export { authorFamily } from './agents/rules.js';
+export { taskOverlap } from './graph/overlaps.js';
+export {
+  rolePrompt,
+  type PromptContext,
+  type PromptLanguage,
+  type Role,
+} from './templates/prompts.js';
+export type { Task, TaskStatus } from './tasks/schema.js';
