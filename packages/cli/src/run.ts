@@ -3,6 +3,7 @@ import { ownerActor } from './actors.js';
 import { askOwner, createTask } from './authoring.js';
 import { boardRows, formatTable, mine } from './board.js';
 import { connectProject, formatReport } from './connect/connect.js';
+import { createTaskWorktree, formatWorktreeReport } from './worktree/worktree.js';
 import { CliError, EXIT, type ExitCode, type Io } from './io.js';
 import { writeProgress } from './progress.js';
 import { loadState, openProject } from './project.js';
@@ -26,6 +27,7 @@ Owner
   release <id>                    free a task an agent holds (stale claim)
   block <id> --reason <text>      block a task; unblock <id> --to <status>
   task new --title <t> [...]      a new task with the next free number
+  worktree <id> [--branch t/name] the task's worktree next to the repo, with the rules for agents
 
 Agents (without MCP) — add --as <agent> [--family <f>] or set COOP_AGENT / COOP_FAMILY
   take <id>                       start writing a ready task
@@ -66,6 +68,8 @@ const OPTIONS = {
   into: { type: 'string' },
   'init-git': { type: 'boolean' },
   prefix: { type: 'string' },
+  branch: { type: 'string' },
+  base: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
 } satisfies ParseArgsConfig['options'];
 
@@ -153,6 +157,16 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
           formatTable(rows) +
             (problems.length ? `\nProblems:\n${problems.map((p) => `  ${p}`).join('\n')}\n` : ''),
         );
+        return EXIT.ok;
+      }
+      case 'worktree': {
+        const report = await createTaskWorktree(project, {
+          taskId: needId(),
+          now: io.now(),
+          ...(values.branch ? { branch: values.branch } : {}),
+          ...(values.base ? { base: values.base } : {}),
+        });
+        print(report, formatWorktreeReport(report));
         return EXIT.ok;
       }
       case 'progress': {

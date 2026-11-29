@@ -1,0 +1,142 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { parseTaskFile } from '@cooperationai/core';
+import { testProject, type TestProject } from '../test-project.js';
+
+let p: TestProject;
+afterEach(() => p.remove());
+
+const gitIn = (cwd: string, ...args: string[]) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+describe('coop worktree', () => {
+  it('creates the worktree on a new branch, with stubs pointing to the main checkout, and nothing in git status (DoD)', async () => {
+    p = testProject();
+    p.task('CA-07', { title: 'Progress view' });
+    expect((await p.coop('connect')).code).toBe(0);
+
+    const result = await p.coop('worktree', 'CA-07', '--branch', 'feat/progress-view', '--json');
+    expect(result.code).toBe(0);
+    const report = JSON.parse(result.out) as Record<string, unknown>;
+    const path = join(p.root, '..', 'demo-wt', 'CA-07');
+    const rules = `${p.root.replaceAll('\\', '/')}/.coop/AGENTS.md`;
+    expect(report).toMatchObject({
+      taskId: 'CA-07',
+      path,
+      branch: 'feat/progress-view',
+      base: 'main',
+      rules,
+      stubs: ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'],
+    });
+
+    expect(readFileSync(join(path, 'CLAUDE.md'), 'utf8')).toContain(`@${rules}`);
+    expect(readFileSync(join(path, 'GEMINI.md'), 'utf8')).toContain(`@${rules}`);
+    expect(readFileSync(join(path, 'AGENTS.md'), 'utf8')).toContain(`read \`${rules}\``);
+    expect(existsSync(rules)).toBe(true);
+    expect(existsSync(join(path, '.coop'))).toBe(false);
+    expect(gitIn(path, 'status', '--porcelain')).toBe('');
+    expect(gitIn(path, 'branch', '--show-current').trim()).toBe('feat/progress-view');
+
+    const task = parseTaskFile(
+      readFileSync(join(p.root, '.coop', 'tasks', 'CA-07-task.md'), 'utf8'),
+    );
+    expect(task.ok && [task.task.branch, task.task.worktree]).toEqual(['feat/progress-view', path]);
+  });
+
+  it('leaves the project’s versioned CLAUDE.md alone in the worktree', async () => {
+    p = testProject();
+    p.write('CLAUDE.md', '# Team rules\n');
+    p.git('add', 'CLAUDE.md');
+    p.git('commit', '-q', '-m', 'rules');
+    p.task('CA-07', { title: 'Progress view' });
+    await p.coop('connect');
+    // The owner commits the managed block (Q4), so worktrees have it too.
+    p.git('commit', '-q', '-am', 'coop block');
+
+    const result = await p.coop('worktree', 'CA-07', '--json');
+    const report = JSON.parse(result.out) as {
+      path: string;
+      branch: string;
+      stubs: string[];
+      skipped: { path: string }[];
+    };
+    expect(report.branch).toBe('feat/progress-view');
+    expect(report.stubs).toEqual(['AGENTS.md', 'GEMINI.md']);
+    expect(report.skipped.map((s) => s.path)).toEqual(['CLAUDE.md']);
+    // Same content as committed (git may check it out with CRLF where core.autocrlf is on).
+    const lf = (text: string) => text.replaceAll('\r\n', '\n');
+    expect(lf(readFileSync(join(report.path, 'CLAUDE.md'), 'utf8'))).toBe(
+      lf(readFileSync(join(p.root, 'CLAUDE.md'), 'utf8')),
+    );
+    expect(gitIn(report.path, 'status', '--porcelain')).toBe('');
+  });
+
+  it('excludes a stub the main checkout did not need: the owner keeps an unversioned CLAUDE.md', async () => {
+    p = testProject();
+    p.write('CLAUDE.md', '# My local notes, never committed\n');
+    p.task('CA-07', { title: 'Progress view' });
+    await p.coop('connect');
+    // connect adds the managed block to the owner's file and does not exclude it.
+    expect(readFileSync(join(p.root, '.git', 'info', 'exclude'), 'utf8')).not.toContain(
+      '/CLAUDE.md',
+    );
+
+    const { out } = await p.coop('worktree', 'CA-07', '--json');
+    const report = JSON.parse(out) as { path: string; stubs: string[] };
+    expect(report.stubs).toContain('CLAUDE.md');
+    expect(gitIn(report.path, 'status', '--porcelain')).toBe('');
+  });
+
+  it('refuses a branch with the task id, a bad name, an existing branch, a second worktree, an unknown task', async () => {
+    p = testProject();
+    p.task('CA-07', { title: 'Progress view' });
+    p.task('CA-08', { title: 'Graph view' });
+    await p.coop('connect');
+    expect((await p.coop('worktree', 'CA-07', '--branch', 'feat/ca-07-view')).code).toBe(2);
+    expect((await p.coop('worktree', 'CA-07', '--branch', 'Progress View')).code).toBe(2);
+    p.git('branch', 'feat/taken');
+    expect((await p.coop('worktree', 'CA-07', '--branch', 'feat/taken')).err).toContain(
+      'already exists',
+    );
+    expect((await p.coop('worktree', 'CA-07', '--branch', 'feat/one')).code).toBe(0);
+    expect((await p.coop('worktree', 'CA-07', '--branch', 'feat/two')).err).toContain(
+      'the task has a worktree',
+    );
+    expect((await p.coop('worktree', 'CA-99')).code).toBe(3);
+    expect((await p.coop('worktree')).code).toBe(2);
+  });
+
+  it('agents in the worktree reach the board of the main checkout', async () => {
+    p = testProject();
+    p.task('CA-07', { title: 'Progress view' });
+    await p.coop('connect');
+    const { out } = await p.coop('worktree', 'CA-07', '--json');
+    const path = (JSON.parse(out) as { path: string }).path;
+    const board = await p.coopIn(path, 'board', '--json');
+    expect(board.code).toBe(0);
+    expect((JSON.parse(board.out) as { tasks: { id: string }[] }).tasks.map((t) => t.id)).toEqual([
+      'CA-07',
+    ]);
+  });
+});
+
+describe('connect keeps the rules current', () => {
+  it('rewrites a rules file from an older version, keeps one that is not ours', async () => {
+    p = testProject();
+    await p.coop('connect');
+    const rules = join(p.root, '.coop', 'AGENTS.md');
+    writeFileSync(
+      rules,
+      readFileSync(rules, 'utf8').replace(/rules version \d+\./, 'rules version 1.'),
+    );
+    expect(JSON.parse((await p.coop('connect', '--json')).out)).toMatchObject({
+      changed: [expect.stringMatching(/^\.coop\/AGENTS\.md \(rules version \d+\)$/)],
+    });
+    writeFileSync(rules, '# My own\n');
+    const kept = JSON.parse((await p.coop('connect', '--json')).out) as { changed: string[] };
+    expect(kept.changed).toEqual([]);
+    expect(readFileSync(rules, 'utf8')).toBe('# My own\n');
+  });
+});

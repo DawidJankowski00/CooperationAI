@@ -122,13 +122,23 @@ describe('an existing repository with its own CLAUDE.md', () => {
         '.coop/plan.md',
         '.coop/tasks/',
         '.coop/tasks/_template.md',
+        '.coop/AGENTS.md',
+        'AGENTS.md (points to the rules)',
+        'GEMINI.md (points to the rules)',
       ],
-      changed: ['.git/info/exclude (.coop/)'],
+      changed: [
+        '.git/info/exclude (.coop/)',
+        'CLAUDE.md (managed block — your text is unchanged)',
+        '.git/info/exclude (/AGENTS.md, /GEMINI.md)',
+      ],
       stack: ['Docker', 'GitHub Actions', 'Node.js', 'pnpm', 'React', 'TypeScript', 'Vite'],
       registry: { id: 'shop-app', added: true },
     });
 
-    expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')).toBe('# My own rules\n\nKeep this.\n');
+    // The owner's CLAUDE.md: their text byte for byte, then only the managed block (§9.3).
+    expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')).toBe(
+      '# My own rules\n\nKeep this.\n\n<!-- coop:start -->\nCooperationAI — how agents work together on this project (tasks, reviews, rules):\n@.coop/AGENTS.md\n<!-- coop:end -->\n',
+    );
     expect(readFileSync(join(dir, '.gitignore'), 'utf8')).toBe('node_modules/\n');
     expect(JSON.parse(readFileSync(join(dir, '.coop', 'config.json'), 'utf8'))).toEqual({
       prefix: 'SA',
@@ -139,9 +149,12 @@ describe('an existing repository with its own CLAUDE.md', () => {
     expect(readFileSync(join(dir, '.coop', 'plan.md'), 'utf8')).toContain(
       '# shop-app\n\nA small shop for local makers. It sells things.\n',
     );
-    expect(readFileSync(join(dir, '.git', 'info', 'exclude'), 'utf8')).toMatch(/\n\.coop\/\n$/);
-    // git sees nothing new: .coop is excluded locally.
-    expect(git(dir, 'status', '--porcelain')).toBe('');
+    expect(readFileSync(join(dir, '.git', 'info', 'exclude'), 'utf8')).toMatch(
+      /\n\.coop\/\n[\s\S]*\n\/AGENTS\.md\n\/GEMINI\.md\n$/,
+    );
+    // git sees only the managed block in the owner's versioned CLAUDE.md (theirs to commit or
+    // revert, Q4); .coop/ and the new stubs are excluded locally.
+    expect(git(dir, 'status', '--porcelain')).toBe(' M CLAUDE.md\n');
     // The board works right away.
     expect((await coop(dir, 'board')).code).toBe(0);
     expect((await readRegistry({ env })).projects.map((p) => p.path)).toEqual([dir]);
@@ -216,6 +229,10 @@ describe('a folder without git', () => {
       '.coop/plan.md',
       '.coop/tasks/',
       '.coop/tasks/_template.md',
+      '.coop/AGENTS.md',
+      'AGENTS.md (points to the rules)',
+      'CLAUDE.md (points to the rules)',
+      'GEMINI.md (points to the rules)',
     ]);
     expect(existsSync(join(dir, '.git'))).toBe(true);
     expect(JSON.parse(readFileSync(join(dir, '.coop', 'config.json'), 'utf8'))).toMatchObject({
@@ -259,6 +276,10 @@ describe('a git URL', () => {
         '.coop/plan.md',
         '.coop/tasks/',
         '.coop/tasks/_template.md',
+        '.coop/AGENTS.md',
+        'AGENTS.md (points to the rules)',
+        'CLAUDE.md (points to the rules)',
+        'GEMINI.md (points to the rules)',
       ],
     });
     expect(readFileSync(join(into, 'README.md'), 'utf8')).toContain('Cloned from a URL.');

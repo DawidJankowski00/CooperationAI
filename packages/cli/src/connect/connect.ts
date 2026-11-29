@@ -4,6 +4,9 @@ import { mkdir } from 'node:fs/promises';
 import { basename, join, relative, resolve } from 'node:path';
 import {
   detectAgentTools,
+  ensureGitExcludes,
+  writeRootFiles,
+  writeRulesFile,
   detectStack,
   readRegistry,
   registerProject,
@@ -285,9 +288,49 @@ export async function connectProject(options: ConnectOptions): Promise<ConnectRe
     report.changed.push('.git/info/exclude (.coop/)');
   }
 
+  // The rules and the files agent tools read at start (main plan §9.3).
+  const savedConfig = JSON.parse(readFileSync(configFile, 'utf8')) as Record<string, unknown>;
+  const ownAgentsFile = join(root, 'AGENTS.md');
+  const ownRules =
+    existsSync(ownAgentsFile) &&
+    readFileSync(ownAgentsFile, 'utf8')
+      .replace(/<!-- coop:start -->[\s\S]*?<!-- coop:end -->/, '')
+      .trim() !== '# AGENTS.md';
+  const merge = (part: {
+    created: string[];
+    changed: string[];
+    skipped: { path: string; reason: string }[];
+  }) => {
+    report.created.push(...part.created);
+    report.changed.push(...part.changed);
+    report.skipped.push(...part.skipped);
+  };
+  const text = (key: string, fallback: string) =>
+    typeof savedConfig[key] === 'string' ? (savedConfig[key] as string) : fallback;
+  merge(
+    await writeRulesFile(root, {
+      name,
+      prefix: text('prefix', prefixFor(name)),
+      tasksDir: text('tasksDir', '.coop/tasks'),
+      planFile: text('planFile', '.coop/plan.md'),
+      projectRules: ownRules ? 'AGENTS.md' : null,
+    }),
+  );
+  const rootFiles = await writeRootFiles(root, {
+    rulesPath: '.coop/AGENTS.md',
+    touchExisting: true,
+  });
+  merge(rootFiles);
+  // Stubs CooperationAI created are local, like .coop/: never versioned.
+  const excluded = await ensureGitExcludes(
+    root,
+    rootFiles.stubs.map((f) => `/${f}`),
+  );
+  if (excluded.length) report.changed.push(`.git/info/exclude (${excluded.join(', ')})`);
+
   report.skipped.push({
-    path: 'AGENTS.md, CLAUDE.md, GEMINI.md, MCP config, skills',
-    reason: 'written by a later version of coop connect (rules and agent files)',
+    path: 'MCP config, skills',
+    reason: 'written by a later version of coop connect (agent adapters, skills)',
   });
 
   // Machine registry (outside the project).

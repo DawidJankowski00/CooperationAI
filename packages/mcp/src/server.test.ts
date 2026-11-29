@@ -6,7 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parseTaskFile, readPresence } from '@cooperationai/core';
+import { parseTaskFile, readPresence, renderRulesFile, RULES_VERSION } from '@cooperationai/core';
 import { createCoopMcpServer } from './server.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -549,6 +549,39 @@ describe('text from an issue never reaches the instruction text of any tool', ()
     const take = await a.call('coop_take_task', { id: 'CA-01' });
     expect(take.text).toContain('Build the shell.');
     expect(take.data['task']).toHaveProperty('title', 'Task CA-01');
+    await a.close();
+  });
+});
+
+describe('rules version at hello', () => {
+  it('says when the project has no rules or older ones, and not when they are current', async () => {
+    const a = await agent();
+    const missing = await a.call('coop_hello', { tool: 'codex' });
+    expect(missing.data).toMatchObject({ rules_outdated: true, rules_file_version: null });
+    expect(missing.text).toContain('run "coop connect"');
+    write(
+      '.coop/AGENTS.md',
+      renderRulesFile({
+        name: 'demo',
+        prefix: 'CA',
+        tasksDir: '.coop/tasks',
+        planFile: '.coop/plan.md',
+      }),
+    );
+    const current = await a.call('coop_hello', { tool: 'codex' });
+    expect(current.data).toMatchObject({
+      rules_outdated: false,
+      rules_file_version: RULES_VERSION,
+      rules_version: RULES_VERSION,
+    });
+    write(
+      '.coop/AGENTS.md',
+      '<!-- Managed by CooperationAI (coop connect); rules version 1. -->\n',
+    );
+    expect((await a.call('coop_hello', { tool: 'codex' })).data).toMatchObject({
+      rules_outdated: true,
+      rules_file_version: 1,
+    });
     await a.close();
   });
 });
