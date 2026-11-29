@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { basename, join, relative, resolve } from 'node:path';
+import { detectAdapters, writeAgentConfigs } from '@cooperationai/adapters';
 import {
-  detectAgentTools,
   ensureGitExcludes,
   writeRootFiles,
   writeRulesFile,
@@ -25,6 +25,8 @@ export interface ConnectOptions {
   initGit?: boolean;
   /** Task id prefix for a new project (default: from the folder name). */
   prefix?: string;
+  /** Also add Claude Code's optional `SessionStart` hook (off by default). */
+  hook?: boolean;
   env: NodeJS.ProcessEnv;
 }
 
@@ -210,7 +212,12 @@ export async function connectProject(options: ConnectOptions): Promise<ConnectRe
   report.root = root;
   report.name = name;
   report.stack = detectStack(root);
-  report.agents = detectAgentTools(options.env);
+  const home = options.env['HOME'] ?? options.env['USERPROFILE'];
+  const detectedAdapters = detectAdapters({
+    env: options.env,
+    ...(home ? { home } : {}),
+  });
+  report.agents = detectedAdapters.map((d) => d.adapter.label);
   const rel = (path: string) => relative(root, path).replaceAll('\\', '/') || '.';
 
   const coop = join(root, '.coop');
@@ -330,15 +337,32 @@ export async function connectProject(options: ConnectOptions): Promise<ConnectRe
   });
   merge(rootFiles);
   // Stubs CooperationAI created are local, like .coop/: never versioned.
-  const excluded = await ensureGitExcludes(
+  const excludedStubs = await ensureGitExcludes(
     root,
     rootFiles.stubs.map((f) => `/${f}`),
   );
-  if (excluded.length) report.changed.push(`.git/info/exclude (${excluded.join(', ')})`);
+  if (excludedStubs.length) report.changed.push(`.git/info/exclude (${excludedStubs.join(', ')})`);
+
+  // Agent configs (MCP entries, Antigravity rules copy, optional Claude Code SessionStart hook).
+  if (detectedAdapters.length > 0) {
+    const agentConfigs = await writeAgentConfigs(
+      root,
+      detectedAdapters.map((d) => d.adapter),
+      { sessionHook: options.hook === true },
+    );
+    merge(agentConfigs);
+    const excludedConfigs = await ensureGitExcludes(
+      root,
+      agentConfigs.excludes.map((f) => `/${f}`),
+    );
+    if (excludedConfigs.length) {
+      report.changed.push(`.git/info/exclude (${excludedConfigs.join(', ')})`);
+    }
+  }
 
   report.skipped.push({
-    path: 'MCP config, skills',
-    reason: 'written by a later version of coop connect (agent adapters, skills)',
+    path: 'skills',
+    reason: 'written by a later version of coop connect (skills)',
   });
 
   // Machine registry (outside the project).

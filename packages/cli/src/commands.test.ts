@@ -153,6 +153,23 @@ describe('board', () => {
       waiting: [],
       canTake: [],
     });
+
+    const briefWaiting = await p.coop(
+      'board',
+      '--mine',
+      'antigravity',
+      '--family',
+      'gemini',
+      '--brief',
+    );
+    expect(briefWaiting.code).toBe(0);
+    expect(briefWaiting.out).toContain('waiting for antigravity');
+    expect(briefWaiting.out).toContain('- CA-02 [');
+    expect(briefWaiting.out).not.toContain('Id  State');
+
+    const briefNone = await p.coop('board', '--mine', 'claude-code', '--brief');
+    expect(briefNone.code).toBe(0);
+    expect(briefNone.out).toBe('CooperationAI — nothing waits for claude-code.\n');
   });
 });
 

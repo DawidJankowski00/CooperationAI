@@ -191,13 +191,13 @@ describe('Claude Code session hook', () => {
     expect(parsed.permissions).toEqual({ allow: ['Bash(ls:*)'] });
     expect(parsed.hooks.SessionStart).toEqual([
       { matcher: 'startup', hooks: [{ type: 'command', command: 'echo hi' }] },
-      { hooks: [{ type: 'command', command: 'coop board --mine claude-code' }] },
+      { hooks: [{ type: 'command', command: 'coop board --mine claude-code --brief' }] },
     ]);
     expect(mergeSessionHook(added.text, 'claude-code')).toEqual({ kind: 'unchanged' });
     const renamed = mergeSessionHook(added.text, 'claude-code-2');
     if (renamed.kind !== 'write') throw new Error('expected a write');
     expect(JSON.parse(renamed.text).hooks.SessionStart).toHaveLength(2);
-    expect(renamed.text).toContain('coop board --mine claude-code-2');
+    expect(renamed.text).toContain('coop board --mine claude-code-2 --brief');
   });
 });
 

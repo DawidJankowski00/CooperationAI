@@ -1,4 +1,5 @@
 import { parseArgs, type ParseArgsConfig } from 'node:util';
+import { doctor, formatDoctor } from '@cooperationai/adapters';
 import {
   addQuestions,
   applyAction,
@@ -11,7 +12,7 @@ import {
 } from '@cooperationai/core';
 import { runStdioMcpServer } from '@cooperationai/mcp';
 import { ownerActor, resolveAgent } from './actors.js';
-import { boardRows, formatTable, mine } from './board.js';
+import { boardRows, formatBrief, formatTable, mine } from './board.js';
 import { connectProject, formatReport } from './connect/connect.js';
 import { createTaskWorktree, formatWorktreeReport } from './worktree/worktree.js';
 import { CliError, EXIT, type ExitCode, type Io } from './io.js';
@@ -29,11 +30,13 @@ export const HELP = `coop — CooperationAI from the command line
 Usage: coop <command> [options]
 
 Owner
-  connect [folder | git URL]      connect a project: .coop/, git exclude, registry, stack
+  connect [folder | git URL]      connect a project: .coop/, git exclude, registry, stack, agent configs
           [--into <folder>]         where to clone a URL (required for a URL)
           [--init-git]              run git init in a folder that is not a repository
           [--prefix <XX>]           task id prefix of a new project (default from the name)
-  board [--mine <agent>]          the tasks, READY marks what can be taken now
+          [--hook]                  also add Claude Code's optional SessionStart hook
+  doctor [--project <folder>]     check what each agent tool expects and what is configured
+  board [--mine <agent> [--brief]] the tasks, READY marks what can be taken now
   progress                        write .coop/PROGRESS.md and .coop/PROGRESS.html
   serve [--open] [--port <n>]     show the progress page on http://127.0.0.1
   accept <id>                     accept a proposed task
@@ -65,6 +68,7 @@ const OPTIONS = {
   project: { type: 'string' },
   json: { type: 'boolean' },
   mine: { type: 'string' },
+  brief: { type: 'boolean' },
   open: { type: 'boolean' },
   port: { type: 'string' },
   verdict: { type: 'string' },
@@ -83,6 +87,7 @@ const OPTIONS = {
   into: { type: 'string' },
   'init-git': { type: 'boolean' },
   prefix: { type: 'string' },
+  hook: { type: 'boolean' },
   branch: { type: 'string' },
   base: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
@@ -120,6 +125,7 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
         ...(values.into ? { into: values.into } : {}),
         ...(values['init-git'] ? { initGit: true } : {}),
         ...(values.prefix ? { prefix: values.prefix } : {}),
+        ...(values.hook ? { hook: true } : {}),
       });
       print(report, formatReport(report));
       return EXIT.ok;
@@ -154,6 +160,15 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
     };
 
     switch (command) {
+      case 'doctor': {
+        const home = io.env['HOME'] ?? io.env['USERPROFILE'];
+        const report = doctor(project.root, {
+          env: io.env,
+          ...(home ? { home } : {}),
+        });
+        print(report, formatDoctor(report));
+        return EXIT.ok;
+      }
       case 'board': {
         const state = loadProjectState(project);
         if (values.mine) {
@@ -164,9 +179,11 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
           );
           print(
             { agent: agent.id, ...result },
-            result.waiting.length
-              ? `Waiting for ${agent.id}:\n${formatTable(rows)}`
-              : `Nothing waits for ${agent.id}. Tasks it can take now:\n${rows.length ? formatTable(rows) : '(none)\n'}`,
+            values.brief
+              ? formatBrief(rows, agent.id, result)
+              : result.waiting.length
+                ? `Waiting for ${agent.id}:\n${formatTable(rows)}`
+                : `Nothing waits for ${agent.id}. Tasks it can take now:\n${rows.length ? formatTable(rows) : '(none)\n'}`,
           );
           return EXIT.ok;
         }
