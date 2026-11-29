@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="60">
+<title>demo — progress</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1d2330;--muted:#5a6373;--line:#dfe3e8;--ok:#1f8a4c;--warn:#b26a00;--work:#2557c7;--accent:#2557c7;--wait:#6b7484;--bad:#c62828}
+@media (prefers-color-scheme:dark){:root{--bg:#14171c;--card:#1d2129;--text:#e8ebf0;--muted:#a3acba;--line:#2f3540;--ok:#4cc27d;--warn:#f0a43a;--work:#8fb0ff;--accent:#8fb0ff;--wait:#8a93a3;--bad:#ff6b6b}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+main{max-width:980px;margin:0 auto;padding:28px 20px 60px}h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:32px 0 12px}h3{font-size:13px;margin:18px 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.muted{color:var(--muted);font-size:13px}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden}.bar>span{display:block;height:100%;background:var(--ok)}
+.big{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}.big b{font-size:30px}.counts{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:14px}
+.people{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.task{display:grid;grid-template-columns:70px 1fr auto;gap:4px 12px;align-items:center;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--wait);border-radius:8px;padding:10px 14px;margin:6px 0}
+.task .id{font-weight:700;font-variant-numeric:tabular-nums}.task .note{grid-column:2/4;color:var(--muted);font-size:13px}
+.chip{font-size:12px;padding:2px 8px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
+.s-ok{border-left-color:var(--ok)}.s-ok .chip{color:var(--ok)}.s-warn{border-left-color:var(--warn)}.s-warn .chip{color:var(--warn)}
+.s-work{border-left-color:var(--work)}.s-work .chip{color:var(--work)}.s-accent{border-left-color:var(--accent)}.s-accent .chip{color:var(--accent)}
+.s-wait .chip{color:var(--wait)}.s-bad{border-left-color:var(--bad)}.s-bad .chip{color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 4px;border-bottom:1px solid var(--line)}td.area{width:190px}td.barcell{width:40%}td.pct{width:50px;text-align:right}td.ids{color:var(--muted);font-size:13px}
+pre.notes{white-space:pre-wrap;margin:0;font:inherit}
+</style></head><body><main>
+<h1>demo — progress</h1>
+<div class="muted">Updated 2026-11-29 12:00 UTC from the task files · the page reloads every minute · regenerate with <code>coop progress</code></div>
+<h2>At a glance</h2><div class="card">
+<div class="big"><b>7 %</b><span>0.5 d of 7 d of work merged · 21 % accepted</span></div>
+<div class="bar" role="img" aria-label="7 %"><span style="width:7%"></span></div>
+<div class="counts"><span><b>1</b> merged</span><span><b>1</b> accepted, to merge</span><span><b>1</b> to review — by another model family</span><span><b>0</b> being fixed</span><span><b>1</b> being written</span><span><b>0</b> ready to take</span><span><b>3</b> waiting</span><span><b>0</b> blocked</span></div></div>
+<h2>Your move</h2><div class="card"><ul><li>Answer Q1: which port?</li><li>Merge CA-01 — Task files</li><li>Accept or reject CA-06 — Docs</li></ul></div>
+<h2>Who is doing what</h2><div class="people"><div class="card"><b>antigravity</b> <span class="muted">gemini</span><div>writing CA-03 (Agents &amp; &lt;rules&gt;)</div></div><div class="card"><b>claude-code</b> <span class="muted">claude</span><div>free — can take a ready task</div></div></div>
+<h2>Queue — what comes next, in order</h2>
+<div class="muted">Tasks in the same step can run at the same time (one per agent) when their files do not overlap.</div>
+<h3>Step 0 · in work now</h3><div class="task s-ok"><span class="id">CA-01</span><span>Task files</span><span class="chip">accepted, to merge</span><span class="note">accepted — waiting for the merge</span></div><div class="task s-warn"><span class="id">CA-02</span><span>Graph</span><span class="chip">to review — by another model family</span><span class="note">waits for a reviewer of another family than claude · 2/3</span></div><div class="task s-work"><span class="id">CA-03</span><span>Agents &amp; &lt;rules&gt;</span><span class="chip">being written</span><span class="note">antigravity is writing it</span></div>
+<h3>Step 1 · next</h3><div class="task s-wait"><span class="id">CA-04</span><span>Server</span><span class="chip">waiting</span><span class="note">after CA-01, CA-02</span></div><div class="task s-wait"><span class="id">CA-05</span><span>About page</span><span class="chip">waiting</span><span class="note">waits for an answer to Q1</span></div>
+<h3>Step 2</h3><div class="task s-wait"><span class="id">CA-07</span><span>Package</span><span class="chip">waiting</span><span class="note">after CA-04</span></div>
+<h2>Progress by area</h2><div class="card"><table><tr><td class="area">Core</td><td class="barcell"><div class="bar" role="img" aria-label="14 %"><span style="width:14%"></span></div></td><td class="pct">14 %</td><td class="ids">CA-00 CA-01 CA-02 CA-03</td></tr><tr><td class="area">Web app</td><td class="barcell"><div class="bar" role="img" aria-label="0 %"><span style="width:0%"></span></div></td><td class="pct">0 %</td><td class="ids">CA-04 CA-05</td></tr><tr><td class="area">Other</td><td class="barcell"><div class="bar" role="img" aria-label="0 %"><span style="width:0%"></span></div></td><td class="pct">0 %</td><td class="ids">CA-07</td></tr></table></div>
+<h2>Epics</h2><div class="card"><table><tr><td class="area">CA-E1 Release</td><td class="barcell"><div class="bar" role="img" aria-label="0 %"><span style="width:0%"></span></div></td><td class="pct">0 %</td><td class="ids">CA-07</td></tr></table></div>
+<h2>Merged · 1</h2>
+<div class="task s-ok"><span class="id">CA-00</span><span>Monorepo</span><span class="chip">merged</span></div>
+<h2>Notes</h2><div class="card"><pre class="notes"></pre><div class="muted" style="margin-top:8px">Edited by hand in the Notes section of PROGRESS.md.</div></div>
+</main></body></html>
