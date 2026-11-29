@@ -214,15 +214,15 @@ Text that comes from issues or other people's files is returned in fields marked
 
 Each adapter knows, for its tool: how to detect it (command on `PATH`, app folder), the default model family, which instruction file it reads, where project and user skills go, where and in what format its MCP servers are configured, how a prompt is best phrased, and (phase 2) its non-interactive command.
 
-| Tool | Default family | Reads | Project skills | MCP config | Headless (phase 2) |
-|------|----------------|-------|----------------|------------|--------------------|
-| Claude Code (CLI, desktop) | claude | `CLAUDE.md` (supports `@file` imports) | `.claude/skills/` | `.mcp.json` | `claude -p` |
-| Gemini CLI | gemini | `GEMINI.md` (supports `@file` imports) | `.gemini/skills/` (to verify) | `.gemini/settings.json` | `gemini -p` |
-| Antigravity (IDE, app, CLI) | gemini or claude — declared per session | `AGENTS.md`, `GEMINI.md`, `.agents/rules/` | `.agents/skills/` | Antigravity MCP config (to verify) | Antigravity CLI (to verify) |
-| Codex (CLI, app) | gpt | `AGENTS.md` | `.agents/skills/` (to verify) | `.codex/config.toml` | `codex exec` |
-| OpenCode | declared per session | `AGENTS.md` (falls back to `CLAUDE.md`) | `.opencode/skills/` or `.agents/skills/` (to verify) | `opencode.json` | `opencode run` |
+| Tool | Default family | Reads | Project skills | MCP config (project) | Headless (phase 2) |
+|------|----------------|-------|----------------|----------------------|--------------------|
+| Claude Code (CLI, desktop) | claude | `CLAUDE.md` (supports `@file` imports) | `.claude/skills/` | `.mcp.json` (`mcpServers`; the owner approves it once) | `claude -p` |
+| Gemini CLI (replaced by the Antigravity CLI on 2026-06-18) | gemini | `GEMINI.md` (supports `@file` imports) | `.gemini/skills/` (also `.agents/skills/`) | `.gemini/settings.json` (`mcpServers`) | `gemini -p` |
+| Antigravity (IDE, app, CLI `agy`) | gemini or claude — declared per session | `AGENTS.md`, `GEMINI.md`, `.agents/rules/*.md` (frontmatter `trigger` required) | `.agents/skills/` | `.agents/mcp_config.json` (`mcpServers`); user: `~/.gemini/config/mcp_config.json` | `agy` (to check in phase 2) |
+| Codex (CLI, app) | gpt | `AGENTS.md` | `.agents/skills/` | `.codex/config.toml` (`[mcp_servers.<name>]`; trusted projects only) | `codex exec` |
+| OpenCode (CLI, desktop) | declared per session | `AGENTS.md` (falls back to `CLAUDE.md`) | `.opencode/skills/` (also `.claude/skills/`, `.agents/skills/`) | `opencode.json` (`mcp.servers.<name>`, `type: local`) | `opencode run` |
 
-Paths marked *to verify* are checked against each tool's official documentation in CA-14 (they move often; blog posts disagree). Adding a tool means adding an adapter, nothing else.
+Paths checked against each tool's official documentation in CA-14 (2026-11-29; links in `packages/adapters/src/adapters.ts`). They move often, so `coop doctor` shows what each adapter expects. Adding a tool means adding an adapter, nothing else.
 
 ## 9. Connecting a project
 
