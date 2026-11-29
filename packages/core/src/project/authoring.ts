@@ -6,6 +6,7 @@ import { parseOwnerQuestions } from '../config/questions.js';
 import { appendEvent, eventsLogPath } from '../events/event-log.js';
 import { TaskGraph } from '../graph/graph.js';
 import { withFileLock, writeFileAtomic } from '../tasks/files.js';
+import { formatValue } from '../tasks/front-matter.js';
 import { parseTaskFile } from '../tasks/parse.js';
 import { taskIdSchema, type Task } from '../tasks/schema.js';
 import { CoopError, loadProjectState, type Project } from './project.js';
@@ -92,8 +93,8 @@ function renderTask(
   const done = input.definitionOfDone.filter((d) => d.trim()).map((d) => `- ${oneLine(d)}`);
   return `---
 id: ${id}
-title: ${oneLine(input.title)}
-area: ${input.area ? oneLine(input.area) : ''}
+title: ${formatValue(oneLine(input.title))}
+area: ${input.area ? formatValue(oneLine(input.area)) : ''}
 kind: ${kind}
 parent: ${resolved.parent ?? ''}
 origin: ${origin}
@@ -105,7 +106,7 @@ reviewer:
 reviewer_family:
 depends_on: ${list(resolved.dependsOn)}
 blocked_by: ${list(resolved.blockedBy)}
-files: ${list(input.files.map((f) => f.trim()).filter(Boolean))}
+files: ${formatValue(input.files.map((f) => f.trim()).filter(Boolean))}
 estimate: ${input.estimate ?? ''}
 branch:
 worktree:
@@ -209,7 +210,13 @@ export async function createTasks(
     const resolve = (ref: string) => idOf.get(ref) ?? ref.trim().toUpperCase();
     const errors: string[] = [];
     const newTasks: Task[] = [];
-    const rendered: { id: string; key: string | null; text: string; status: string }[] = [];
+    const rendered: {
+      id: string;
+      key: string | null;
+      title: string;
+      text: string;
+      status: string;
+    }[] = [];
     const approval =
       agent !== null &&
       (project.config.agentTasks.requireApproval ||
@@ -235,7 +242,7 @@ export async function createTasks(
         continue;
       }
       newTasks.push(parsed.task);
-      rendered.push({ id, key: item.key ?? null, text, status });
+      rendered.push({ id, key: item.key ?? null, title: item.title, text, status });
     }
     if (errors.length === 0) {
       const graph = new TaskGraph([...state.tasks.map((t) => t.task), ...newTasks]);
@@ -254,8 +261,7 @@ export async function createTasks(
     const written: string[] = [];
     try {
       for (const r of rendered) {
-        const title = /^title: (.*)$/m.exec(r.text)?.[1] ?? r.id;
-        const file = join(project.tasksDir, `${r.id}-${slug(title)}.md`);
+        const file = join(project.tasksDir, `${r.id}-${slug(r.title)}.md`);
         const handle = await open(file, 'wx');
         await handle.writeFile(r.text, 'utf8');
         await handle.close();
@@ -293,6 +299,21 @@ export async function createTasks(
   });
 }
 
+/** For each line: whether it is a fence line or inside a fenced code block. */
+function insideFences(lines: readonly string[]): boolean[] {
+  let fence: string | null = null;
+  return lines.map((line) => {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence === null) {
+      if (marker) fence = marker;
+      return marker !== undefined;
+    }
+    if (marker && marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker)
+      fence = null;
+    return true;
+  });
+}
+
 /**
  * Adds owner questions to the last questions section of the plan file (created at the end when
  * missing), each with the next free `Q<n>`. Tasks can then wait for them with `blocked_by`.
@@ -315,13 +336,19 @@ export async function addQuestions(
     const items = added.map((q) => `${++count}. **${q.id} — ${q.text}**${by}`);
     const eol = plan.includes('\r\n') ? '\r\n' : '\n';
     const lines = plan === '' ? [] : plan.split(/\r?\n/);
-    const heading = lines.findLastIndex((l) => /^#{1,6}\s+.*\bquestions\b/i.test(l));
+    // Headings inside fenced code blocks (``` or ~~~) are examples, not sections.
+    const fenced = insideFences(lines);
+    const isHeading = (i: number, pattern: RegExp) =>
+      !fenced[i] && pattern.test(lines[i] as string);
+    const heading = lines.findLastIndex((_, i) => isHeading(i, /^#{1,6}\s+.*\bquestions\b/i));
     if (heading < 0) {
       while (lines.length && lines[lines.length - 1] === '') lines.pop();
       lines.push(...(lines.length ? [''] : []), '## Open questions (owner)', '', ...items, '');
     } else {
       const level = (/^(#+)/.exec(lines[heading] as string)?.[1] ?? '##').length;
-      let end = lines.findIndex((l, i) => i > heading && new RegExp(`^#{1,${level}}\\s`).test(l));
+      let end = lines.findIndex(
+        (_, i) => i > heading && isHeading(i, new RegExp(`^#{1,${level}}\\s`)),
+      );
       if (end < 0) end = lines.length;
       let at = end;
       while (at > heading + 1 && lines[at - 1] === '') at--;

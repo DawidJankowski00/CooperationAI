@@ -460,3 +460,42 @@ describe('untrusted content and the other tools', () => {
     await a.close();
   });
 });
+
+describe('values that YAML would misread', () => {
+  it('a title with "#" or "[" and file patterns with commas are written so they read back the same', async () => {
+    const a = await agent();
+    await a.call('coop_hello', { tool: 'claude-code' });
+    const result = await a.call('coop_create_task', {
+      ...goodTask,
+      title: '[UI] Fix #42 bug',
+      area: 'Web # app',
+      files: ['src/{a,b}/**', 'docs/x.md'],
+    });
+    expect(result.error).toBe(false);
+    const id = (result.data['tasks'] as { id: string }[])[0]?.id ?? '';
+    const file = readdirSync(join(root, '.coop', 'tasks')).find((n) => n.startsWith(id)) ?? '';
+    expect(file).toBe(`${id}-ui-fix-42-bug.md`);
+    expect(front(join(root, '.coop', 'tasks', file))).toMatchObject({
+      title: '[UI] Fix #42 bug',
+      area: 'Web # app',
+      files: ['src/{a,b}/**', 'docs/x.md'],
+    });
+    await a.close();
+  });
+
+  it('a question goes to the real questions section, not into a fenced example', async () => {
+    write(
+      '.coop/plan.md',
+      '# Plan\n\n## Open questions\n\n1. **Q1 — first?**\n\n## Notes\n\n```md\n## Questions\n1. **Q9 — example**\n```\n',
+    );
+    const a = await agent();
+    await a.call('coop_hello', { tool: 'codex' });
+    expect((await a.call('coop_ask_owner', { question: 'second?' })).data).toMatchObject({
+      id: 'Q2',
+    });
+    expect(readFileSync(join(root, '.coop', 'plan.md'), 'utf8')).toBe(
+      '# Plan\n\n## Open questions\n\n1. **Q1 — first?**\n2. **Q2 — second?** (asked by codex)\n\n## Notes\n\n```md\n## Questions\n1. **Q9 — example**\n```\n',
+    );
+    await a.close();
+  });
+});
