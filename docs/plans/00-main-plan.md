@@ -366,6 +366,9 @@ graph LR
   CA10 --> CA24[CA-24 CLI on core project]
   CA13 --> CA24
   CA24 --> CA22
+  CA14 --> CA26[CA-26 CLI doctor and agent configs]
+  CA24 --> CA26
+  CA26 --> CA22
   CA06 --> CA25[CA-25 Lint in conditions, safe links]
   CA25 --> CA22
   CA15 --> CA22[CA-22 Release MVP]
