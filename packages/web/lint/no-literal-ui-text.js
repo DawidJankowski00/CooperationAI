@@ -1,7 +1,8 @@
 // ESLint rule: UI text in components comes from the i18n files, never written in JSX.
 // Reports words (any letter) in JSX text, in text attributes (aria-label, title, alt, …) and in
-// string literals or template literals placed directly as JSX children. Separators such as " · "
-// and code such as class names are allowed; anything that reads as words is not.
+// string literals or template literals placed directly (or inside `?:`, `&&`, `||`, `??`) as JSX
+// children or text attribute values. Separators such as " · " and code such as class names are
+// allowed; anything that reads as words is not.
 
 const LETTER = /\p{L}/u;
 
@@ -45,6 +46,16 @@ export default {
         report(node, templateText(node));
       } else if (node.type === 'JSXExpressionContainer') {
         checkValue(node.expression);
+      } else if (node.type === 'ConditionalExpression') {
+        checkValue(node.consequent);
+        checkValue(node.alternate);
+      } else if (node.type === 'LogicalExpression') {
+        if (node.operator === '&&') {
+          checkValue(node.right);
+        } else {
+          checkValue(node.left);
+          checkValue(node.right);
+        }
       }
     };
 
