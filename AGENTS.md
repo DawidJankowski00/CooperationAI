@@ -24,7 +24,14 @@ At the start of a project, when the owner asks to plan a feature, or when you fi
 
 ## Local checks
 
-Until CA-00 lands there is no code. After it: `pnpm install` then `pnpm check` (lint, typecheck, test, build) — all green before a task goes to review.
+Node 24+ (`.nvmrc`: 26) and pnpm (version pinned in `packageManager`).
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm check
+```
+
+`pnpm check` runs, in order: `pnpm lint` (ESLint), `pnpm format:check` (Prettier; `pnpm format` fixes), `pnpm typecheck` (tsc over every package, tests included), `pnpm test` (vitest), `pnpm build` (tsc per package into `dist/`). All green before a task goes to review.
 
 ## Task workflow
 
