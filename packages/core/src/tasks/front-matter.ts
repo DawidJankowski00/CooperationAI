@@ -170,7 +170,7 @@ export class FrontMatter {
     private readonly bom: string,
     private readonly lines: Line[],
     /** Everything after the closing `---` line, byte for byte. */
-    readonly body: string,
+    public body: string,
   ) {}
 
   /**

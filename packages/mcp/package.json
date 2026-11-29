@@ -17,5 +17,16 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@cooperationai/core": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "bin": {
+    "coop-mcp": "./dist/bin.js"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
   }
 }
