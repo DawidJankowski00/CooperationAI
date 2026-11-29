@@ -23,6 +23,11 @@ export function Layout() {
             <li>
               <NavLink to={`/p/${encodeURIComponent(projectId)}/about`}>{t('nav.about')}</NavLink>
             </li>
+            <li>
+              <NavLink to={`/p/${encodeURIComponent(projectId)}/progress`}>
+                {t('nav.progress')}
+              </NavLink>
+            </li>
           </ul>
         </nav>
         <Settings />
