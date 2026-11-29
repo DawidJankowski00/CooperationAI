@@ -1,2 +1,4 @@
-/** Package name, used by the smoke test until the package has real content. */
+export * from './tasks/index.js';
+
+/** Package name, used by the workspace smoke tests. */
 export const packageName = '@cooperationai/core';
