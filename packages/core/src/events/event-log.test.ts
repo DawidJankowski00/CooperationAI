@@ -1,4 +1,4 @@
-import { appendFile, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -108,7 +108,9 @@ describe('appendEvent & readEvents', () => {
       actor: 'owner',
       note: 'before',
     });
+    await mkdir(join(dir, '.coop'), { recursive: true });
     await appendFile(logPath, '{ truncated json\n', 'utf8');
+    await mkdir(join(dir, '.coop'), { recursive: true });
     await appendFile(logPath, `${JSON.stringify({ at: '2026-11-29T10:01:00.000Z' })}\n`, 'utf8');
     await appendEvent(logPath, {
       at: '2026-11-29T10:02:00.000Z',
@@ -122,5 +124,26 @@ describe('appendEvent & readEvents', () => {
     expect(read.problems).toHaveLength(2);
     expect(read.problems[0]?.line).toBe(2);
     expect(read.problems[1]?.line).toBe(3);
+  });
+
+  it('rejects non-ISO timestamps so since comparisons stay sound', async () => {
+    await expect(
+      appendEvent(logPath, {
+        at: '29.11.2026 12:00',
+        type: 'note',
+        actor: 'owner',
+      }),
+    ).rejects.toThrow();
+
+    await mkdir(join(dir, '.coop'), { recursive: true });
+    await appendFile(
+      logPath,
+      `${JSON.stringify({ at: '29.11.2026 12:00', type: 'note', actor: 'owner' })}\n`,
+      'utf8',
+    );
+    const read = await readEvents(logPath, { since: '2026-11-29T12:30:00.000Z' });
+    expect(read.events).toEqual([]);
+    expect(read.problems).toHaveLength(1);
+    expect(read.problems[0]?.line).toBe(1);
   });
 });

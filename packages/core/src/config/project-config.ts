@@ -9,9 +9,13 @@ export const DEFAULT_TRUSTED_SKILL_SOURCES = [
   'vercel-labs/agent-skills',
 ] as const;
 
+/**
+ * Review policy fixed by main plan §4.3 rules 4–5 (different model family, one repair round).
+ * Using literals rejects weakening these rules in `.coop/config.json` instead of silently ignoring them.
+ */
 export const reviewPolicySchema = z.object({
-  requireDifferentFamily: z.boolean().default(true),
-  maxRepairRounds: z.number().int().min(0).max(5).default(1),
+  requireDifferentFamily: z.literal(true).default(true),
+  maxRepairRounds: z.literal(1).default(1),
 });
 
 export const agentTasksConfigSchema = z.object({

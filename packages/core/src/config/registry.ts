@@ -24,10 +24,24 @@ export const registryProjectSchema = z.object({
 
 export type RegistryProject = z.infer<typeof registryProjectSchema>;
 
-export const registryFileSchema = z.object({
-  version: z.literal(1).default(1),
-  projects: z.array(registryProjectSchema).default([]),
-});
+export const registryFileSchema = z
+  .object({
+    version: z.literal(1).default(1),
+    projects: z.array(registryProjectSchema).default([]),
+  })
+  .superRefine((data, ctx) => {
+    const seen = new Set<string>();
+    data.projects.forEach((project, index) => {
+      if (seen.has(project.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['projects', index, 'id'],
+          message: `Duplicate project id "${project.id}".`,
+        });
+      }
+      seen.add(project.id);
+    });
+  });
 
 export type RegistryFile = z.infer<typeof registryFileSchema>;
 
@@ -186,7 +200,11 @@ export async function registerProject(
       }
 
       const name = input.name?.trim() || basename(resolvedPath) || 'project';
-      const id = input.id?.trim() || uniqueId(slugifyId(name), registry.projects);
+      const explicitId = input.id?.trim();
+      if (explicitId && registry.projects.some((p) => p.id === explicitId)) {
+        throw new RegistryError(`Project id "${explicitId}" is already registered.`);
+      }
+      const id = explicitId || uniqueId(slugifyId(name), registry.projects);
       const entry: RegistryProject = {
         id,
         name,
@@ -201,14 +219,16 @@ export async function registerProject(
   );
 }
 
-/** Removes a project from the registry by `id` or `path`. Returns true if an entry was removed. */
+export type UnregisterTarget = { id: string } | { path: string };
+
+/** Removes a project from the registry by explicit `id` or `path`. Returns true if removed. */
 export async function unregisterProject(
-  idOrPath: string,
+  target: UnregisterTarget,
   options: RegistryOptions = {},
 ): Promise<boolean> {
   const filePath = getRegistryPath(options);
   const platform = options.platform ?? process.platform;
-  const targetKey = normalizePathKey(idOrPath, platform);
+  const targetKey = 'path' in target ? normalizePathKey(target.path, platform) : null;
 
   await mkdir(dirname(filePath), { recursive: true });
   return withFileLock(
@@ -216,8 +236,8 @@ export async function unregisterProject(
     async () => {
       const registry = await readRegistry(options);
       const before = registry.projects.length;
-      registry.projects = registry.projects.filter(
-        (p) => p.id !== idOrPath && normalizePathKey(p.path, platform) !== targetKey,
+      registry.projects = registry.projects.filter((p) =>
+        'id' in target ? p.id !== target.id : normalizePathKey(p.path, platform) !== targetKey,
       );
       if (registry.projects.length === before) return false;
       await writeFileAtomic(filePath, `${JSON.stringify(registry, null, 2)}\n`);

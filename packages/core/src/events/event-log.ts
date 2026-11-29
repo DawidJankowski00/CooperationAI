@@ -22,7 +22,7 @@ export type KnownEventType = (typeof EVENT_TYPES)[number];
  * metadata stays readable by older tools.
  */
 export const coopEventSchema = z.looseObject({
-  at: z.string().min(1),
+  at: z.iso.datetime(),
   type: z.string().min(1),
   actor: z.string().min(1),
   actor_family: z.string().min(1).optional(),

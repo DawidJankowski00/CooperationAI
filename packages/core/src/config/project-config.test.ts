@@ -92,6 +92,12 @@ describe('projectConfigSchema & parseProjectConfig', () => {
       expect(badValues.reason).toContain('port');
       expect(badValues.reason).toContain('language');
     }
+
+    const weakenedReview = parseProjectConfig(
+      JSON.stringify({ reviewPolicy: { requireDifferentFamily: false, maxRepairRounds: 2 } }),
+      'config.json',
+    );
+    expect(weakenedReview.ok).toBe(false);
   });
 });
 

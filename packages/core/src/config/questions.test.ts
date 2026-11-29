@@ -85,4 +85,42 @@ describe('parseOwnerQuestions', () => {
     const questions = parseOwnerQuestions(readFileSync(planPath, 'utf8'));
     expect(questions.map((q) => q.id)).toEqual(['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6']);
   });
+
+  it('skips fenced code blocks and uses the last matching Questions section', () => {
+    const md = [
+      '# Plan',
+      '',
+      '```md',
+      '## Questions',
+      '1. Q9 — inside a code fence',
+      '```',
+      '',
+      '## 16. Open questions',
+      '1. **Q1 — real question.**',
+      '   Answer: Real answer.',
+      '',
+      '```md',
+      '## Questions',
+      '1. Q10 — trailing fenced example',
+      '```',
+    ].join('\n');
+    const questions = parseOwnerQuestions(md);
+    expect(questions.map((q) => [q.id, q.answered, q.answer])).toEqual([
+      ['Q1', true, 'Real answer.'],
+    ]);
+  });
+
+  it('does not attach an indented Answer after an unrelated non-indented paragraph', () => {
+    const md = [
+      '## Questions',
+      '1. **Q1 — first.**',
+      '',
+      'Some unrelated paragraph.',
+      '',
+      '    Answer: should not attach to Q1',
+    ].join('\n');
+    const questions = parseOwnerQuestions(md);
+    expect(questions[0]?.answered).toBe(false);
+    expect(questions[0]?.answer).toBeNull();
+  });
 });

@@ -131,9 +131,41 @@ describe('registry operations', () => {
     expect(second.lastOpenedAt).toBe('2026-01-02T00:00:00.000Z');
     expect((await readRegistry(opts())).projects).toHaveLength(1);
 
-    expect(await unregisterProject('my-app', opts())).toBe(true);
-    expect(await unregisterProject('my-app', opts())).toBe(false);
+    expect(await unregisterProject({ id: 'my-app' }, opts())).toBe(true);
+    expect(await unregisterProject({ id: 'my-app' }, opts())).toBe(false);
     expect((await readRegistry(opts())).projects).toHaveLength(0);
+  });
+
+  it('refuses a duplicate explicit id and rejects duplicate ids on read', async () => {
+    const projA = join(tempRoot, 'proj-a');
+    const projB = join(tempRoot, 'proj-b');
+    await mkdir(projA, { recursive: true });
+    await mkdir(projB, { recursive: true });
+
+    await registerProject({ path: projA, id: 'x' }, opts());
+    await expect(registerProject({ path: projB, id: 'x' }, opts())).rejects.toBeInstanceOf(
+      RegistryError,
+    );
+    expect((await readRegistry(opts())).projects).toHaveLength(1);
+
+    // Unregister by explicit path does not touch unrelated ids.
+    expect(await unregisterProject({ path: projA }, opts())).toBe(true);
+    expect((await readRegistry(opts())).projects).toHaveLength(0);
+
+    // Hand-edited projects.json with duplicate ids is rejected by readRegistry.
+    const filePath = getRegistryPath(opts());
+    await writeFile(
+      filePath,
+      JSON.stringify({
+        version: 1,
+        projects: [
+          { id: 'dup', name: 'A', path: projA, addedAt: '2026-01-01T00:00:00.000Z' },
+          { id: 'dup', name: 'B', path: projB, addedAt: '2026-01-01T00:00:00.000Z' },
+        ],
+      }),
+      'utf8',
+    );
+    await expect(readRegistry(opts())).rejects.toBeInstanceOf(RegistryError);
   });
 
   it('tolerates moved or deleted project folders and can prune them', async () => {

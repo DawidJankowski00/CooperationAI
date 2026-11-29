@@ -20,44 +20,75 @@ export interface OwnerQuestion {
 }
 
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
+const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
 const QUESTIONS_HEADING_RE = /\bquestions\b/i;
 const QUESTION_ITEM_RE = /^(?:\d+[.)]|[-*+])\s+(?:\*\*)?(Q\d+)\b/;
 const ANSWER_LINE_RE = /^(?:[ \t]{2,}|\t)Answer:\s*(.*)$/i;
 
+function updateFence(line: string, fence: { char: string; len: number } | null) {
+  const m = FENCE_RE.exec(line);
+  if (!m) return { fence, isFenceLine: false };
+  const marker = m[1] as string;
+  if (!fence)
+    return { fence: { char: marker[0] as string, len: marker.length }, isFenceLine: true };
+  if (marker[0] === fence.char && marker.length >= fence.len && line.trim() === marker) {
+    return { fence: null, isFenceLine: true };
+  }
+  return { fence, isFenceLine: false };
+}
+
 /**
  * Extracts owner questions and their answers from `plan.md` content.
  *
- * If the document contains a heading with "questions" (e.g. `## 16. Open questions (owner)`),
- * only that section (until the next heading of the same or higher level) is scanned; otherwise
- * the whole text is scanned so standalone snippets also work.
+ * Skips fenced code blocks. If the document contains one or more headings with "questions"
+ * (e.g. `## 16. Open questions (owner)`), the last matching section (until the next heading of
+ * the same or higher level) is scanned; otherwise the whole text is scanned so standalone
+ * snippets also work.
  */
 export function parseOwnerQuestions(markdown: string): OwnerQuestion[] {
   const rawLines = markdown.split(/\r\n|\n|\r/);
   let startLine = 0;
   let endLine = rawLines.length;
-  let sectionLevel = 0;
+  let currentSection: { start: number; level: number } | null = null;
+  let lastSection: { start: number; end: number } | null = null;
+  let fence: { char: string; len: number } | null = null;
 
   for (let i = 0; i < rawLines.length; i++) {
-    const match = HEADING_RE.exec(rawLines[i] as string);
+    const line = rawLines[i] as string;
+    const fenceState = updateFence(line, fence);
+    fence = fenceState.fence;
+    if (fenceState.isFenceLine || fence) continue;
+
+    const match = HEADING_RE.exec(line);
     if (!match) continue;
     const level = (match[1] as string).length;
     const title = match[2] as string;
-    if (sectionLevel === 0) {
-      if (QUESTIONS_HEADING_RE.test(title)) {
-        sectionLevel = level;
-        startLine = i + 1;
-      }
-    } else if (level <= sectionLevel) {
-      endLine = i;
-      break;
+    if (currentSection && level <= currentSection.level) {
+      lastSection = { start: currentSection.start, end: i };
+      currentSection = null;
     }
+    if (QUESTIONS_HEADING_RE.test(title)) {
+      currentSection = { start: i + 1, level };
+    }
+  }
+  if (currentSection) {
+    lastSection = { start: currentSection.start, end: rawLines.length };
+  }
+  if (lastSection) {
+    startLine = lastSection.start;
+    endLine = lastSection.end;
   }
 
   const questions: OwnerQuestion[] = [];
   let current: OwnerQuestion | null = null;
+  fence = null;
 
   for (let i = startLine; i < endLine; i++) {
     const line = rawLines[i] as string;
+    const fenceState = updateFence(line, fence);
+    fence = fenceState.fence;
+    if (fenceState.isFenceLine || fence) continue;
+
     const itemMatch = QUESTION_ITEM_RE.exec(line);
     if (itemMatch) {
       const id = itemMatch[1] as string;
@@ -75,6 +106,9 @@ export function parseOwnerQuestions(markdown: string): OwnerQuestion[] {
           current.answer = current.answer ? `${current.answer}\n${value}` : value;
           current.answered = true;
         }
+      } else if (line.trim() !== '' && !/^[ \t]/.test(line)) {
+        // An unrelated non-indented paragraph ends the current question item.
+        current = null;
       }
     }
   }
