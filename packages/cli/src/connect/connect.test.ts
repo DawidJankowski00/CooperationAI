@@ -1,0 +1,343 @@
+import { execFileSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { detectAgentTools, detectStack, getConfigDir, readRegistry } from '@cooperationai/core';
+import type { Io } from '../io.js';
+import { run } from '../run.js';
+import { prefixFor, readmeDescription } from './connect.js';
+
+let base: string;
+let env: NodeJS.ProcessEnv;
+
+beforeEach(() => {
+  base = mkdtempSync(join(tmpdir(), 'coop-connect-'));
+  env = { COOP_CONFIG_DIR: join(base, 'machine-config'), PATH: '' };
+});
+afterEach(() => rmSync(base, { recursive: true, force: true }));
+
+const write = (path: string, text: string) => {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text, 'utf8');
+};
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const repo = (name: string) => {
+  const dir = join(base, name);
+  mkdirSync(dir, { recursive: true });
+  git(dir, 'init', '-q', '-b', 'main');
+  return dir;
+};
+const commitAll = (dir: string) => {
+  git(dir, 'add', '-A');
+  git(
+    dir,
+    '-c',
+    'user.email=t@e.st',
+    '-c',
+    'user.name=T',
+    'commit',
+    '-q',
+    '--allow-empty',
+    '-m',
+    'init',
+  );
+};
+
+async function coop(cwd: string, ...args: string[]) {
+  let out = '';
+  let err = '';
+  const io: Io = {
+    cwd,
+    env,
+    stdout: (t) => (out += t),
+    stderr: (t) => (err += t),
+    now: () => new Date('2026-11-29T12:00:00Z'),
+  };
+  const code = await run(args, io);
+  return { code, out, err, json: () => JSON.parse(out) as Record<string, unknown> };
+}
+
+/** Every file under a folder with its bytes (git's object store is left out, its exclude kept). */
+function tree(dir: string): Record<string, string> {
+  const files: Record<string, string> = {};
+  const walk = (d: string) => {
+    for (const name of readdirSync(d)) {
+      const path = join(d, name);
+      const rel = relative(dir, path).replaceAll('\\', '/');
+      if (statSync(path).isDirectory()) {
+        if (rel === '.git') {
+          files['.git/info/exclude'] = readFileSync(join(path, 'info', 'exclude'), 'utf8');
+          continue;
+        }
+        walk(path);
+      } else files[rel] = readFileSync(path, 'utf8');
+    }
+  };
+  walk(dir);
+  return files;
+}
+
+describe('an existing repository with its own CLAUDE.md', () => {
+  it('creates the .coop scaffold, excludes it locally, registers the project, and leaves the owner files alone', async () => {
+    const dir = repo('shop-app');
+    write(join(dir, 'CLAUDE.md'), '# My own rules\n\nKeep this.\n');
+    write(join(dir, '.gitignore'), 'node_modules/\n');
+    write(
+      join(dir, 'README.md'),
+      '# Shop app\n\n![badge](x.svg)\n\nA small shop for local makers.\nIt sells things.\n\n## Install\n',
+    );
+    write(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        dependencies: { react: '1' },
+        devDependencies: { vite: '1', typescript: '1' },
+      }),
+    );
+    write(join(dir, 'pnpm-lock.yaml'), '');
+    write(join(dir, 'Dockerfile'), 'FROM node\n');
+    write(join(dir, '.github', 'workflows', 'ci.yml'), 'on: push\n');
+    commitAll(dir);
+
+    const result = await coop(dir, 'connect', '--json');
+    expect(result.code).toBe(0);
+    const report = result.json();
+    expect(report).toMatchObject({
+      root: dir,
+      name: 'shop-app',
+      created: [
+        '.coop/',
+        '.coop/config.json',
+        '.coop/plan.md',
+        '.coop/tasks/',
+        '.coop/tasks/_template.md',
+      ],
+      changed: ['.git/info/exclude (.coop/)'],
+      stack: ['Docker', 'GitHub Actions', 'Node.js', 'pnpm', 'React', 'TypeScript', 'Vite'],
+      registry: { id: 'shop-app', added: true },
+    });
+
+    expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')).toBe('# My own rules\n\nKeep this.\n');
+    expect(readFileSync(join(dir, '.gitignore'), 'utf8')).toBe('node_modules/\n');
+    expect(JSON.parse(readFileSync(join(dir, '.coop', 'config.json'), 'utf8'))).toEqual({
+      prefix: 'SA',
+      tasksDir: '.coop/tasks',
+      planFile: '.coop/plan.md',
+      stack: ['Docker', 'GitHub Actions', 'Node.js', 'pnpm', 'React', 'TypeScript', 'Vite'],
+    });
+    expect(readFileSync(join(dir, '.coop', 'plan.md'), 'utf8')).toContain(
+      '# shop-app\n\nA small shop for local makers. It sells things.\n',
+    );
+    expect(readFileSync(join(dir, '.git', 'info', 'exclude'), 'utf8')).toMatch(/\n\.coop\/\n$/);
+    // git sees nothing new: .coop is excluded locally.
+    expect(git(dir, 'status', '--porcelain')).toBe('');
+    // The board works right away.
+    expect((await coop(dir, 'board')).code).toBe(0);
+    expect((await readRegistry({ env })).projects.map((p) => p.path)).toEqual([dir]);
+  });
+
+  it('a second run changes nothing (identical tree) and says it is already there', async () => {
+    const dir = repo('app');
+    write(join(dir, 'package.json'), '{}');
+    commitAll(dir);
+    expect((await coop(dir, 'connect')).code).toBe(0);
+    const before = tree(dir);
+    const second = await coop(dir, 'connect', '--json');
+    expect(second.json()).toMatchObject({ created: [], changed: [], registry: { added: false } });
+    expect(tree(dir)).toEqual(before);
+    expect((await readRegistry({ env })).projects).toHaveLength(1);
+  });
+
+  it('a run after the stack changed updates only the stack; the prefix and the plan stay', async () => {
+    const dir = repo('app');
+    commitAll(dir);
+    await coop(dir, 'connect', '--prefix', 'XY');
+    write(join(dir, '.coop', 'plan.md'), '# my own plan\n');
+    write(join(dir, 'go.mod'), 'module x\n');
+    const result = await coop(dir, 'connect', '--prefix', 'ZZ', '--json');
+    expect(result.json()).toMatchObject({ created: [], changed: ['.coop/config.json (stack)'] });
+    expect(JSON.parse(readFileSync(join(dir, '.coop', 'config.json'), 'utf8'))).toMatchObject({
+      prefix: 'XY',
+      stack: ['Go'],
+    });
+    expect(readFileSync(join(dir, '.coop', 'plan.md'), 'utf8')).toBe('# my own plan\n');
+  });
+
+  it('connects the repository root when run in a sub-folder', async () => {
+    const dir = repo('app');
+    mkdirSync(join(dir, 'src', 'deep'), { recursive: true });
+    commitAll(dir);
+    expect((await coop(join(dir, 'src', 'deep'), 'connect', '--json')).json()).toMatchObject({
+      root: dir,
+    });
+  });
+
+  it('refuses a task worktree and names the main checkout', async () => {
+    const dir = repo('app');
+    write(join(dir, 'a.txt'), 'a');
+    commitAll(dir);
+    git(dir, 'worktree', 'add', '-q', join(base, 'wt'), '-b', 'feat/x');
+    const result = await coop(join(base, 'wt'), 'connect');
+    expect(result.code).toBe(1);
+    expect(result.err).toContain('connect the main checkout instead');
+  });
+});
+
+describe('a folder without git', () => {
+  it('is refused without --init-git and changes nothing', async () => {
+    const dir = join(base, 'empty');
+    mkdirSync(dir);
+    const result = await coop(dir, 'connect');
+    expect(result.code).toBe(1);
+    expect(result.err).toContain('is not a git repository');
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('an empty folder with --init-git gets git and the scaffold', async () => {
+    const dir = join(base, 'empty');
+    mkdirSync(dir);
+    const result = await coop(dir, 'connect', '--init-git', '--json');
+    expect(result.code).toBe(0);
+    expect(result.json()['created']).toEqual([
+      `${join(dir, '.git')} (git init)`,
+      '.coop/',
+      '.coop/config.json',
+      '.coop/plan.md',
+      '.coop/tasks/',
+      '.coop/tasks/_template.md',
+    ]);
+    expect(existsSync(join(dir, '.git'))).toBe(true);
+    expect(JSON.parse(readFileSync(join(dir, '.coop', 'config.json'), 'utf8'))).toMatchObject({
+      prefix: 'EM',
+      stack: [],
+    });
+  });
+
+  it('a path that is not a folder', async () => {
+    expect((await coop(base, 'connect', 'nope')).code).toBe(3);
+  });
+});
+
+describe('a git URL', () => {
+  let url: string;
+  beforeEach(() => {
+    const source = repo('source');
+    write(join(source, 'README.md'), '# Remote\n\nCloned from a URL.\n');
+    commitAll(source);
+    const bare = join(base, 'remote.git');
+    git(base, 'clone', '-q', '--bare', source, bare);
+    url = pathToFileURL(bare).href;
+  });
+
+  it('asks where to clone it', async () => {
+    const result = await coop(base, 'connect', url);
+    expect(result.code).toBe(2);
+    expect(result.err).toContain(`coop connect ${url} --into ${join(base, 'remote')}`);
+  });
+
+  it('clones into the confirmed folder and connects it', async () => {
+    const into = join(base, 'work', 'remote');
+    const result = await coop(base, 'connect', url, '--into', into, '--json');
+    expect(result.code).toBe(0);
+    expect(result.json()).toMatchObject({
+      root: into,
+      created: [
+        `${into} (clone of ${url})`,
+        '.coop/',
+        '.coop/config.json',
+        '.coop/plan.md',
+        '.coop/tasks/',
+        '.coop/tasks/_template.md',
+      ],
+    });
+    expect(readFileSync(join(into, 'README.md'), 'utf8')).toContain('Cloned from a URL.');
+    expect(readFileSync(join(into, '.coop', 'plan.md'), 'utf8')).toContain('Cloned from a URL.');
+  });
+
+  it('never clones into a folder that has files', async () => {
+    const into = join(base, 'busy');
+    write(join(into, 'keep.txt'), 'x');
+    const result = await coop(base, 'connect', url, '--into', into);
+    expect(result.code).toBe(1);
+    expect(readdirSync(into)).toEqual(['keep.txt']);
+  });
+});
+
+describe('helpers', () => {
+  it('derives a task prefix from the name', () => {
+    expect(
+      ['CooperationAI', 'demo-shop', 'api', 'my_cool_app', '2fast', 'JustMakeAwsomeCv'].map(
+        prefixFor,
+      ),
+    ).toEqual(['CA', 'DS', 'AP', 'MCA', 'T2F', 'JMA']);
+  });
+
+  it('reads the first prose paragraph of the README', () => {
+    const dir = join(base, 'r');
+    write(
+      join(dir, 'readme.md'),
+      '<p align="center">logo</p>\n\n# Title\n\n- list\n\nThe real   text.\n',
+    );
+    expect(readmeDescription(dir)).toBe('The real text.');
+    expect(readmeDescription(base)).toBeNull();
+  });
+
+  it('detects .NET, Python and compose files, and skips node_modules', () => {
+    const dir = join(base, 's');
+    write(join(dir, 'src', 'Api', 'Api.csproj'), '<Project/>');
+    write(join(dir, 'pyproject.toml'), '');
+    write(join(dir, 'compose.yaml'), '');
+    write(join(dir, 'node_modules', 'x', 'Cargo.toml'), '');
+    expect(detectStack(dir)).toEqual(['.NET', 'Docker Compose', 'Python']);
+  });
+
+  it('finds agent tools on PATH, with the Windows extensions', () => {
+    const bin = join(base, 'bin');
+    write(join(bin, process.platform === 'win32' ? 'claude.cmd' : 'claude'), '');
+    write(join(bin, process.platform === 'win32' ? 'codex.exe' : 'codex'), '');
+    expect(detectAgentTools({ PATH: bin, PATHEXT: '.EXE;.CMD' })).toEqual(['claude-code', 'codex']);
+    expect(detectAgentTools({ PATH: '' })).toEqual([]);
+  });
+});
+
+describe('monorepos', () => {
+  it('reads the dependencies of every workspace package.json', () => {
+    const dir = join(base, 'mono');
+    write(
+      join(dir, 'package.json'),
+      JSON.stringify({ packageManager: 'pnpm@12.0.0', devDependencies: { typescript: '1' } }),
+    );
+    write(
+      join(dir, 'packages', 'web', 'package.json'),
+      JSON.stringify({ dependencies: { react: '1' }, devDependencies: { vite: '1' } }),
+    );
+    write(
+      join(dir, 'apps', 'api', 'package.json'),
+      JSON.stringify({ dependencies: { fastify: '1' } }),
+    );
+    expect(detectStack(dir)).toEqual(['Fastify', 'Node.js', 'pnpm', 'React', 'TypeScript', 'Vite']);
+  });
+});
+
+describe('test isolation (AGENTS.md rule 5)', () => {
+  it('the machine config folder resolves to a temporary folder in every test, also without options', () => {
+    expect(getConfigDir().startsWith(tmpdir())).toBe(true);
+    expect(
+      getConfigDir({
+        env: { APPDATA: process.env['APPDATA'] ?? '' },
+        platform: 'win32',
+      }).startsWith(tmpdir()),
+    ).toBe(true);
+  });
+});
