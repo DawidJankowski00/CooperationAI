@@ -1,0 +1,549 @@
+import { existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import fastifyStatic from '@fastify/static';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import { z } from 'zod';
+import { declareAgent, scopeChecklist, toolOf, type Actor } from '@cooperationai/core';
+import {
+  ProjectStore,
+  ServerActionError,
+  type ProjectStoreOptions,
+  type ServerProject,
+} from './project-store.js';
+import {
+  extractToken,
+  generateRunToken,
+  isAllowedHost,
+  isAllowedOrigin,
+  isMutatingMethod,
+  isValidToken,
+} from './security.js';
+import { LiveEventHub } from './watcher.js';
+
+export const DEFAULT_PORT = 4747;
+export const LOOPBACK_HOST = '127.0.0.1';
+const MAX_PORT_ATTEMPTS = 20;
+
+export interface ServerOptions extends ProjectStoreOptions {
+  /** Preferred port (default 4747; next free port is used if taken). Pass 0 for an ephemeral port. */
+  port?: number;
+  /** Per-run mutation token (random 256-bit hex when omitted). */
+  token?: string;
+  /** Directory with the built web app (`packages/web/dist` by default when present). */
+  webDistDir?: string | null;
+  /** Clock function for deterministic tests. */
+  now?: () => Date;
+}
+
+export interface CoopServer {
+  app: FastifyInstance;
+  token: string;
+  store: ProjectStore;
+  hub: LiveEventHub;
+  /** Starts listening on `127.0.0.1` only and returns the bound port and URL. */
+  start(): Promise<{ port: number; url: string; token: string }>;
+  /** Stops watchers, closes SSE streams, and shuts down Fastify. */
+  close(): Promise<void>;
+}
+
+const agentActorBody = z.object({
+  agentId: z.string().min(1),
+  family: z.string().min(1).optional(),
+});
+
+const helloBody = z.object({
+  id: z.string().min(1).optional(),
+  tool: z.string().min(1),
+  family: z.string().min(1).optional(),
+  model: z.string().min(1).optional(),
+  session: z.string().min(1).optional(),
+});
+
+const assignBody = z.object({
+  assignee: z.string().min(1).nullable(),
+});
+
+const reviewBody = z.object({
+  agentId: z.string().min(1),
+  family: z.string().min(1).optional(),
+  verdict: z.enum(['done', 'repair', 'blocked']).optional(),
+  reason: z.string().optional(),
+});
+
+const blockBody = z.object({
+  reason: z.string().min(1),
+});
+
+const unblockBody = z.object({
+  to: z.enum(['todo', 'in_progress', 'review', 'repair', 'done']),
+});
+
+function defaultWebDistDir(): string | null {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const candidate = resolve(here, '../../web/dist');
+  return existsSync(join(candidate, 'index.html')) ? candidate : null;
+}
+
+function resolveAgentActor(input: { agentId: string; family?: string | undefined }): Actor {
+  const declared = declareAgent({
+    id: input.agentId,
+    tool: toolOf(input.agentId),
+    session: 'http',
+    ...(input.family ? { family: input.family } : {}),
+  });
+  if (!declared.ok) throw new ServerActionError(400, declared.reason);
+  return { kind: 'agent', id: declared.agent.id, family: declared.agent.family };
+}
+
+function parseBody<T>(schema: z.ZodType<T>, raw: unknown): T {
+  const result = schema.safeParse(raw);
+  if (!result.success) {
+    const details = result.error.issues
+      .map((i) => `${i.path.join('.') || 'body'}: ${i.message}`)
+      .join('; ');
+    throw new ServerActionError(400, details);
+  }
+  return result.data;
+}
+
+/** Creates the local CooperationAI Fastify server (REST API, SSE watcher, static web app, security). */
+export function createServer(options: ServerOptions = {}): CoopServer {
+  const token = options.token ?? generateRunToken();
+  const preferredPort = options.port ?? DEFAULT_PORT;
+  const now = options.now ?? (() => new Date());
+  const store = new ProjectStore(options);
+  const hub = new LiveEventHub();
+  const app = Fastify({ logger: false });
+  let boundPort: number | undefined;
+
+  // Security guards (main plan §12): loopback Host, loopback Origin, per-run token on mutations.
+  app.addHook('onRequest', async (request, reply) => {
+    if (!isAllowedHost(request.headers.host, boundPort)) {
+      return reply.code(403).send({ error: 'Forbidden host.' });
+    }
+    if (!isAllowedOrigin(request.headers.origin, boundPort)) {
+      return reply.code(403).send({ error: 'Forbidden origin.' });
+    }
+    if (isMutatingMethod(request.method)) {
+      const candidate = extractToken(request.headers);
+      if (!isValidToken(candidate, token)) {
+        return reply.code(401).send({ error: 'Missing or invalid server token.' });
+      }
+    }
+  });
+
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof ServerActionError) {
+      return reply.code(error.statusCode).send({ error: error.message });
+    }
+    const status =
+      typeof (error as { statusCode?: unknown }).statusCode === 'number'
+        ? (error as { statusCode: number }).statusCode
+        : 500;
+    const message = error instanceof Error ? error.message : String(error);
+    return reply.code(status).send({ error: message });
+  });
+
+  const requireProject = async (id: string, reply: FastifyReply): Promise<ServerProject | null> => {
+    const project = await store.getProject(id);
+    if (!project) {
+      await reply.code(404).send({ error: `Project "${id}" was not found.` });
+      return null;
+    }
+    return project;
+  };
+
+  app.get('/api/v1/health', async () => ({ ok: true }));
+
+  app.get('/api/v1/projects', async () => store.listProjects());
+
+  app.get<{ Params: { id: string } }>('/api/v1/projects/:id/about', async (request, reply) => {
+    const project = await requireProject(request.params.id, reply);
+    if (!project) return;
+    return store.getAbout(store.loadState(project), now());
+  });
+
+  app.get<{ Params: { id: string } }>('/api/v1/projects/:id/board', async (request, reply) => {
+    const project = await requireProject(request.params.id, reply);
+    if (!project) return;
+    const state = store.loadState(project);
+    const bodyById = new Map(state.tasks.map((t) => [t.task.id, t.body]));
+    const tasks = state.graph.uniqueTasks().map((t) => ({
+      id: t.id,
+      title: t.title,
+      area: t.area,
+      kind: t.kind,
+      parent: t.parent,
+      status: t.status,
+      state: state.graph.state(t.id),
+      assignee: t.assignee,
+      author: t.author,
+      author_family: t.author_family,
+      reviewer: t.reviewer,
+      reviewer_family: t.reviewer_family,
+      estimate: t.estimate,
+      round: t.round,
+      merged: t.merged,
+      waits: state.graph.waits(t.id),
+      checklist: scopeChecklist(bodyById.get(t.id) ?? ''),
+    }));
+    return {
+      tasks,
+      problems: state.problems,
+      graphProblems: state.graph.problems,
+      ready: state.graph.ready().map((t) => t.id),
+      queue: state.graph.queue().map((step) => step.map((t) => t.id)),
+      criticalPath: state.graph.criticalPath(),
+      questions: state.questions,
+    };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/v1/projects/:id/progress', async (request, reply) => {
+    const project = await requireProject(request.params.id, reply);
+    if (!project) return;
+    return store.loadState(project).progress;
+  });
+
+  app.get<{ Params: { id: string } }>('/api/v1/projects/:id/tasks', async (request, reply) => {
+    const project = await requireProject(request.params.id, reply);
+    if (!project) return;
+    const state = store.loadState(project);
+    return {
+      tasks: state.tasks.map((t) => ({
+        ...t.task,
+        state: state.graph.state(t.task.id),
+        waits: state.graph.waits(t.task.id),
+      })),
+      problems: state.problems,
+    };
+  });
+
+  app.get<{ Params: { id: string; taskId: string } }>(
+    '/api/v1/projects/:id/tasks/:taskId',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const detail = store.getTaskDetail(store.loadState(project), request.params.taskId);
+      if (!detail)
+        return reply.code(404).send({ error: `Task "${request.params.taskId}" not found.` });
+      return detail;
+    },
+  );
+
+  app.get<{ Params: { id: string } }>('/api/v1/projects/:id/agents', async (request, reply) => {
+    const project = await requireProject(request.params.id, reply);
+    if (!project) return;
+    return { agents: store.getAgents(store.loadState(project), now()) };
+  });
+
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/projects/:id/agents/hello',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(helloBody, request.body);
+      const agent = store.recordHello(
+        project.id,
+        {
+          tool: body.tool,
+          ...(body.id ? { id: body.id } : {}),
+          ...(body.family ? { family: body.family } : {}),
+          ...(body.model ? { model: body.model } : {}),
+          ...(body.session ? { session: body.session } : {}),
+        },
+        now(),
+      );
+      hub.emit(project.id, 'agent_changed', {
+        projectId: project.id,
+        agentId: agent.id,
+        at: now().toISOString(),
+      });
+      return { agent };
+    },
+  );
+
+  // Server-sent events stream for live updates (file watcher + REST mutations).
+  app.get<{ Params: { id: string } }>('/api/v1/projects/:id/events', async (request, reply) => {
+    const project = await requireProject(request.params.id, reply);
+    if (!project) return;
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+    });
+    res.write(': connected\n\n');
+    const unsubscribe = hub.subscribe(
+      project.id,
+      { coopDir: project.coopDir, tasksDir: project.tasksDir },
+      res,
+    );
+    request.raw.on('close', unsubscribe);
+  });
+
+  // Action routes (all protected by the per-run token hook).
+  app.post<{ Params: { id: string; taskId: string } }>(
+    '/api/v1/projects/:id/tasks/:taskId/assign',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(assignBody, request.body);
+      const result = await store.assignTask(project, request.params.taskId, body.assignee, now());
+      hub.emit(project.id, 'task_changed', {
+        projectId: project.id,
+        taskId: result.id,
+        at: now().toISOString(),
+      });
+      return result;
+    },
+  );
+
+  app.post<{ Params: { id: string; taskId: string } }>(
+    '/api/v1/projects/:id/tasks/:taskId/accept',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const result = await store.performAction(
+        project,
+        request.params.taskId,
+        { type: 'accept' },
+        { kind: 'owner' },
+        now(),
+      );
+      hub.emit(project.id, 'task_changed', {
+        projectId: project.id,
+        taskId: result.id,
+        at: now().toISOString(),
+      });
+      return result;
+    },
+  );
+
+  app.post<{ Params: { id: string; taskId: string } }>(
+    '/api/v1/projects/:id/tasks/:taskId/take',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(agentActorBody, request.body);
+      const actor = resolveAgentActor(body);
+      const result = await store.performAction(
+        project,
+        request.params.taskId,
+        { type: 'take' },
+        actor,
+        now(),
+      );
+      hub.emit(project.id, 'task_changed', {
+        projectId: project.id,
+        taskId: result.id,
+        at: now().toISOString(),
+      });
+      hub.emit(project.id, 'agent_changed', {
+        projectId: project.id,
+        agentId: body.agentId,
+        at: now().toISOString(),
+      });
+      return result;
+    },
+  );
+
+  app.post<{ Params: { id: string; taskId: string } }>(
+    '/api/v1/projects/:id/tasks/:taskId/submit',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(agentActorBody, request.body);
+      const actor = resolveAgentActor(body);
+      const result = await store.performAction(
+        project,
+        request.params.taskId,
+        { type: 'submit' },
+        actor,
+        now(),
+      );
+      hub.emit(project.id, 'task_changed', {
+        projectId: project.id,
+        taskId: result.id,
+        at: now().toISOString(),
+      });
+      return result;
+    },
+  );
+
+  app.post<{ Params: { id: string; taskId: string } }>(
+    '/api/v1/projects/:id/tasks/:taskId/review',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(reviewBody, request.body);
+      const actor = resolveAgentActor(body);
+      const action = body.verdict
+        ? body.reason
+          ? { type: 'review' as const, verdict: body.verdict, reason: body.reason }
+          : { type: 'review' as const, verdict: body.verdict }
+        : { type: 'take_review' as const };
+      const result = await store.performAction(
+        project,
+        request.params.taskId,
+        action,
+        actor,
+        now(),
+      );
+      hub.emit(project.id, 'task_changed', {
+        projectId: project.id,
+        taskId: result.id,
+        at: now().toISOString(),
+      });
+      hub.emit(project.id, 'agent_changed', {
+        projectId: project.id,
+        agentId: body.agentId,
+        at: now().toISOString(),
+      });
+      return result;
+    },
+  );
+
+  app.post<{ Params: { id: string; taskId: string } }>(
+    '/api/v1/projects/:id/tasks/:taskId/repair',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(agentActorBody, request.body);
+      const actor = resolveAgentActor(body);
+      const result = await store.performAction(
+        project,
+        request.params.taskId,
+        { type: 'repair_done' },
+        actor,
+        now(),
+      );
+      hub.emit(project.id, 'task_changed', {
+        projectId: project.id,
+        taskId: result.id,
+        at: now().toISOString(),
+      });
+      return result;
+    },
+  );
+
+  app.post<{ Params: { id: string; taskId: string } }>(
+    '/api/v1/projects/:id/tasks/:taskId/release',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const result = await store.performAction(
+        project,
+        request.params.taskId,
+        { type: 'release' },
+        { kind: 'owner' },
+        now(),
+      );
+      hub.emit(project.id, 'task_changed', {
+        projectId: project.id,
+        taskId: result.id,
+        at: now().toISOString(),
+      });
+      hub.emit(project.id, 'agent_changed', {
+        projectId: project.id,
+        at: now().toISOString(),
+      });
+      return result;
+    },
+  );
+
+  app.post<{ Params: { id: string; taskId: string } }>(
+    '/api/v1/projects/:id/tasks/:taskId/block',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(blockBody, request.body);
+      const result = await store.performAction(
+        project,
+        request.params.taskId,
+        { type: 'block', reason: body.reason },
+        { kind: 'owner' },
+        now(),
+      );
+      hub.emit(project.id, 'task_changed', {
+        projectId: project.id,
+        taskId: result.id,
+        at: now().toISOString(),
+      });
+      return result;
+    },
+  );
+
+  app.post<{ Params: { id: string; taskId: string } }>(
+    '/api/v1/projects/:id/tasks/:taskId/unblock',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(unblockBody, request.body);
+      const result = await store.performAction(
+        project,
+        request.params.taskId,
+        { type: 'unblock', to: body.to },
+        { kind: 'owner' },
+        now(),
+      );
+      hub.emit(project.id, 'task_changed', {
+        projectId: project.id,
+        taskId: result.id,
+        at: now().toISOString(),
+      });
+      return result;
+    },
+  );
+
+  // Serve the built web app when available, with SPA fallback for non-API routes.
+  const webDist = options.webDistDir === undefined ? defaultWebDistDir() : options.webDistDir;
+  if (webDist && existsSync(join(webDist, 'index.html'))) {
+    void app.register(fastifyStatic, {
+      root: webDist,
+      prefix: '/',
+      wildcard: false,
+    });
+    app.setNotFoundHandler(async (request, reply) => {
+      if (request.url.startsWith('/api/')) {
+        return reply.code(404).send({ error: 'Not found.' });
+      }
+      return reply.sendFile('index.html');
+    });
+  }
+
+  return {
+    app,
+    token,
+    store,
+    hub,
+    async start() {
+      const attempts = preferredPort === 0 ? 1 : MAX_PORT_ATTEMPTS;
+      for (let i = 0; i < attempts; i++) {
+        const candidate = preferredPort === 0 ? 0 : preferredPort + i;
+        try {
+          await app.listen({ host: LOOPBACK_HOST, port: candidate });
+          const address = app.server.address();
+          const actualPort =
+            typeof address === 'object' && address !== null ? address.port : candidate;
+          boundPort = actualPort;
+          return {
+            port: actualPort,
+            url: `http://${LOOPBACK_HOST}:${actualPort}`,
+            token,
+          };
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code === 'EADDRINUSE' && preferredPort !== 0 && i < attempts - 1) continue;
+          throw error;
+        }
+      }
+      throw new Error(`No free port found starting from ${preferredPort}.`);
+    },
+    async close() {
+      hub.close();
+      await app.close();
+    },
+  };
+}
