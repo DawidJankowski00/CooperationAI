@@ -151,3 +151,18 @@ describe('scopeChecklist', () => {
     expect(scopeChecklist('## Goal\n- [x] a\n')).toEqual({ done: 0, total: 0 });
   });
 });
+
+describe('duplicate ids', () => {
+  it('list an epic and a proposal once', () => {
+    const progress = computeProgress(
+      new TaskGraph([
+        t('CA-E1', { kind: 'epic' }),
+        t('CA-E1', { kind: 'epic' }),
+        t('CA-06', { status: 'proposed' }),
+        t('CA-06', { status: 'proposed' }),
+      ]),
+    );
+    expect(progress.epics.map((e) => e.id)).toEqual(['CA-E1']);
+    expect(progress.proposed).toEqual(['CA-06']);
+  });
+});

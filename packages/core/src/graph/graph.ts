@@ -104,18 +104,27 @@ export class TaskGraph {
     return this.byId.get(id);
   }
 
+  /** Every task once, in file order: for a duplicate id, the first file (the others are problems). */
+  uniqueTasks(): Task[] {
+    return [...this.byId.values()];
+  }
+
   /** The subtasks of an epic, in file order. */
   subtasks(epicId: string): Task[] {
     return this.children.get(epicId) ?? [];
   }
 
-  /** Merged: `merged` is set, or, for an epic, it has subtasks and all of them are merged. */
-  isMerged(id: string): boolean {
+  /**
+   * Merged: `merged` is set, or, for an epic, it has subtasks and all of them are merged. Epics
+   * whose parents form a loop (reported as a cycle) are not merged.
+   */
+  isMerged(id: string, visiting: ReadonlySet<string> = new Set()): boolean {
     const task = this.byId.get(id);
-    if (!task) return false;
+    if (!task || visiting.has(id)) return false;
     if (task.kind === 'epic') {
       const subtasks = this.subtasks(id);
-      return subtasks.length > 0 && subtasks.every((s) => this.isMerged(s.id));
+      const inner = new Set(visiting).add(id);
+      return subtasks.length > 0 && subtasks.every((s) => this.isMerged(s.id, inner));
     }
     return isMerged(task);
   }
@@ -151,7 +160,9 @@ export class TaskGraph {
   /**
    * The queue in steps. Step 0: in work now (writing, review, repair, accepted and waiting for the
    * merge). Step 1: can start now, or waits only for owner questions. Step N: right after the
-   * last task of step N−1 it depends on. Merged tasks, epics and tasks in a cycle are left out.
+   * last task of step N−1 it depends on. Merged tasks, epics, proposed tasks (not accepted yet)
+   * and tasks in a cycle are left out; a task waiting for one of those starts at step 2 at the
+   * earliest, since that task would have to be taken first.
    */
   queue(): Task[][] {
     const steps: Task[][] = [];
@@ -163,19 +174,31 @@ export class TaskGraph {
     return Array.from(steps, (tasks) => tasks ?? []);
   }
 
+  /** Whether a task belongs in the queue: an accepted, unmerged task outside any cycle. */
+  private inQueue(id: string): boolean {
+    const task = this.byId.get(id);
+    return (
+      task !== undefined &&
+      task.kind !== 'epic' &&
+      task.status !== 'proposed' &&
+      !this.inCycle.has(id) &&
+      !this.isMerged(id)
+    );
+  }
+
   /** The step of a task in `queue()`, or undefined when it is not in the queue. */
   step(id: string): number | undefined {
-    const task = this.byId.get(id);
-    if (!task || task.kind === 'epic' || this.inCycle.has(id) || this.isMerged(id))
-      return undefined;
+    if (!this.inQueue(id)) return undefined;
+    const task = this.byId.get(id) as Task;
     const known = this.steps.get(id);
     if (known !== undefined) return known;
     let step = 1;
     if (IN_WORK.includes(task.status)) step = 0;
     else {
       for (const dependency of this.openDependencyTasks(task)) {
-        const before = this.step(dependency.id);
-        if (before !== undefined) step = Math.max(step, before + 1);
+        // A dependency outside the queue (proposed, in a cycle) still has to be done first.
+        const before = this.step(dependency.id) ?? 1;
+        step = Math.max(step, before + 1);
       }
     }
     this.steps.set(id, step);
@@ -193,7 +216,8 @@ export class TaskGraph {
       if (known) return known;
       let best: { ids: string[]; days: number } = { ids: [], days: 0 };
       for (const dependency of this.openDependencyTasks(task)) {
-        if (this.inCycle.has(dependency.id)) continue;
+        // Proposed estimates are not accepted work; cycles have no length.
+        if (!this.inQueue(dependency.id)) continue;
         const chain = longest(dependency);
         if (chain.days > best.days) best = chain;
       }

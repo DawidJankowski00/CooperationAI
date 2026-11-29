@@ -83,9 +83,9 @@ function share(graph: TaskGraph, tasks: readonly Task[]): Share {
 
 /** Everything the progress page counts (main plan §4.4). */
 export function computeProgress(graph: TaskGraph, options: ProgressOptions = {}): Progress {
-  const tasks = graph.tasks
-    .filter(counted)
-    .filter((t, i, all) => all.findIndex((o) => o.id === t.id) === i);
+  // One entry per id: a duplicate id is a graph problem, counted once (the first file).
+  const unique = graph.uniqueTasks();
+  const tasks = unique.filter(counted);
   const counts = Object.fromEntries(STATES.map((s) => [s, 0])) as Record<TaskState, number>;
   for (const task of tasks) counts[graph.state(task.id)]++;
 
@@ -100,7 +100,7 @@ export function computeProgress(graph: TaskGraph, options: ProgressOptions = {})
   byArea.delete(OTHER_AREA);
   if (other) byArea.set(OTHER_AREA, other);
 
-  const epics = graph.tasks
+  const epics = unique
     .filter((t) => t.kind === 'epic')
     .map((epic): EpicProgress => {
       const subtasks = graph.subtasks(epic.id).filter(counted);
@@ -116,7 +116,7 @@ export function computeProgress(graph: TaskGraph, options: ProgressOptions = {})
     ...share(graph, tasks),
     counts,
     missingEstimate: tasks.filter((t) => estimateDays(t).missing).map((t) => t.id),
-    proposed: graph.tasks.filter((t) => t.status === 'proposed').map((t) => t.id),
+    proposed: unique.filter((t) => t.status === 'proposed').map((t) => t.id),
     areas: [...byArea]
       .filter(([, list]) => list.length > 0)
       .map(([area, list]) => ({ area, ...share(graph, list) })),

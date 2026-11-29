@@ -184,3 +184,56 @@ describe('queue and critical path', () => {
     });
   });
 });
+
+describe('proposed tasks', () => {
+  const graph = new TaskGraph([
+    t('CA-01', { status: 'in_progress', estimate: '1d' }),
+    t('CA-06', { status: 'proposed', estimate: '5d' }),
+    t('CA-07', { depends_on: ['CA-06'], estimate: '0.5d' }),
+    t('CA-08', { estimate: '1.5d' }),
+  ]);
+
+  it('stay out of the queue until the owner accepts them', () => {
+    expect(graph.step('CA-06')).toBeUndefined();
+    expect(graph.queue().map(ids)).toEqual([['CA-01'], ['CA-08'], ['CA-07']]);
+  });
+
+  it('do not lengthen the critical path with their unaccepted estimate', () => {
+    expect(graph.criticalPath()).toEqual({ ids: ['CA-08'], days: 1.5 });
+  });
+
+  it('keep a task that waits for them out of "can start now"', () => {
+    expect(graph.state('CA-07')).toBe('waiting');
+    expect(graph.step('CA-07')).toBe(2);
+  });
+
+  it('a task waiting for a task in a cycle is not in "can start now" either', () => {
+    const g = new TaskGraph([
+      t('CA-01', { depends_on: ['CA-02'] }),
+      t('CA-02', { depends_on: ['CA-01'] }),
+      t('CA-03', { depends_on: ['CA-01'] }),
+    ]);
+    expect(g.step('CA-03')).toBe(2);
+  });
+});
+
+describe('epics whose parents form a loop', () => {
+  it('a self-parented epic is reported as a cycle, not a stack overflow', () => {
+    const graph = new TaskGraph([t('CA-E1', { kind: 'epic', parent: 'CA-E1' })]);
+    expect(graph.isMerged('CA-E1')).toBe(false);
+    expect(graph.state('CA-E1')).toBe('waiting');
+    expect(graph.problems.map((p) => p.message)).toEqual([
+      'These tasks wait for each other: CA-E1 → CA-E1.',
+    ]);
+  });
+
+  it('two epics parenting each other are not merged and do not overflow', () => {
+    const graph = new TaskGraph([
+      t('CA-E1', { kind: 'epic', parent: 'CA-E2' }),
+      t('CA-E2', { kind: 'epic', parent: 'CA-E1' }),
+      t('CA-10', { parent: 'CA-E1', merged: 'a' }),
+    ]);
+    expect([graph.isMerged('CA-E1'), graph.isMerged('CA-E2')]).toEqual([false, false]);
+    expect(graph.problems.map((p) => p.kind)).toEqual(['cycle']);
+  });
+});
