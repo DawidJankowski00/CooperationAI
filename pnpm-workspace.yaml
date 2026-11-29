@@ -1,2 +1,7 @@
 packages:
   - packages/*
+
+# Install scripts of dependencies never run. esbuild (pulled in by tsx, used only to start the
+# MCP server from source in tests) works without its script through its prebuilt platform package.
+allowBuilds:
+  esbuild: false
