@@ -98,7 +98,7 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
           autoImportMinutes: number;
           issues: IssueItem[];
           error?: string;
-          errorKind?: 'not_installed' | 'failed';
+          errorKind?: 'invalid_label' | 'not_installed' | 'failed';
         }>(`/projects/${encoded}/issues${query}`, fetcher),
       ]);
       if (!about || !res) return null;

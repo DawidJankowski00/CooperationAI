@@ -1,9 +1,19 @@
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readEvents, eventsLogPath } from '../events/event-log.js';
+import { scopeChecklist } from '../progress/progress.js';
 import { openProject } from '../project/project.js';
+import { appendToLog } from '../project/workflow.js';
 import { parseTaskFile } from '../tasks/parse.js';
 import {
   findTaskForIssue,
@@ -151,6 +161,18 @@ describe('listGitHubIssues with fake gh on PATH', () => {
       expect(res.reason).toContain('not logged into any GitHub hosts');
     }
   });
+
+  it('refuses shell metacharacters in label so batch shims cannot execute injected commands', async () => {
+    const project = await makeProject();
+    const { env } = fakeGhEnv(`process.stdout.write('[]');`);
+    const payload = 'x" & echo hacked>PWNED.txt & rem "';
+    const res = await listGitHubIssues(project.root, { label: payload, env });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.kind).toBe('invalid_label');
+    }
+    expect(existsSync(join(project.root, 'PWNED.txt'))).toBe(false);
+  });
 });
 
 describe('importGitHubIssues', () => {
@@ -225,5 +247,29 @@ describe('importGitHubIssues', () => {
         42,
       )?.id,
     ).toBe('CA-00');
+  });
+
+  it('quotes the issue body so ## Scope and ## Log headings inside it cannot hijack task sections', async () => {
+    const project = await makeProject();
+    const issueWithHeadings: GitHubIssue = {
+      ...sampleIssue,
+      number: 99,
+      title: 'Bug report with headings',
+      body: 'Bug report:\n\n## Scope\n\n- [x] fake completed item\n\n## Log\n\npasted stack trace',
+    };
+    const result = await importGitHubIssue(project, issueWithHeadings);
+    const raw = readFileSync(result.file, 'utf8');
+    const parsed = parseTaskFile(raw, result.file);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      // scopeChecklist must read the real ## Scope section (0/1), not the quoted issue body.
+      expect(scopeChecklist(parsed.document.body)).toEqual({ done: 0, total: 1 });
+      // appendToLog must write under the real ## Log (author) section, after ## Scope.
+      const withLog = appendToLog(parsed.document.body, 'Real author log.');
+      const scopeIdx = withLog.indexOf('\n## Scope\n');
+      const logIdx = withLog.indexOf('Real author log.');
+      expect(scopeIdx).toBeGreaterThan(0);
+      expect(logIdx).toBeGreaterThan(scopeIdx);
+    }
   });
 });

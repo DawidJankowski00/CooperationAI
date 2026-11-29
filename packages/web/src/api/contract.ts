@@ -105,7 +105,7 @@ export interface IssuesSnapshot {
   autoImportMinutes: number;
   issues: IssueItem[];
   error?: string;
-  errorKind?: 'not_installed' | 'failed';
+  errorKind?: 'invalid_label' | 'not_installed' | 'failed';
 }
 
 export interface ImportIssuesResponse {

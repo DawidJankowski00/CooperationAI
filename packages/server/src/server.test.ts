@@ -464,6 +464,13 @@ process.stdout.write(JSON.stringify(filtered));
       ],
     });
 
+    // Unsafe label with shell metacharacters is refused with 400.
+    const badLabel = await rawHttp({
+      port,
+      path: `/api/v1/projects/demo/issues?label=${encodeURIComponent('x" & echo hacked>PWNED.txt & rem "')}`,
+    });
+    expect(badLabel.status).toBe(400);
+
     // POST without token is refused.
     const unauth = await rawHttp({
       port,

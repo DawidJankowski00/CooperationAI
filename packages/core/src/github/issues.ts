@@ -15,6 +15,16 @@ const execFileAsync = promisify(execFile);
 export const DEFAULT_ISSUE_LABEL = 'coop';
 export const DEFAULT_ISSUE_LIMIT = 100;
 
+/**
+ * Allowed GitHub issue label characters (letters, digits, spaces and `._:/+-`, 1–50 chars).
+ * Rejects quotes and shell metacharacters so batch shims (`gh.cmd`) cannot execute injected text.
+ */
+export const SAFE_ISSUE_LABEL = /^[\p{L}\p{N} ._:/+-]{1,50}$/u;
+
+export function isSafeIssueLabel(label: string): boolean {
+  return SAFE_ISSUE_LABEL.test(label);
+}
+
 export interface GitHubIssue {
   number: number;
   title: string;
@@ -39,7 +49,7 @@ export interface ListIssuesOptions {
 
 export type ListIssuesResult =
   | { ok: true; issues: GitHubIssue[] }
-  | { ok: false; kind: 'not_installed' | 'failed'; reason: string };
+  | { ok: false; kind: 'invalid_label' | 'not_installed' | 'failed'; reason: string };
 
 export interface ImportedIssueResult {
   issueNumber: number;
@@ -89,8 +99,12 @@ export async function listGitHubIssues(
   options: ListIssuesOptions = {},
 ): Promise<ListIssuesResult> {
   const label = (options.label ?? DEFAULT_ISSUE_LABEL).trim();
-  if (!label || /[\r\n\0]/.test(label)) {
-    return { ok: false, kind: 'failed', reason: 'Issue label must be a non-empty single line.' };
+  if (!isSafeIssueLabel(label)) {
+    return {
+      ok: false,
+      kind: 'invalid_label',
+      reason: 'Issue label may only contain letters, digits, spaces and ._:/+- (1–50 characters).',
+    };
   }
   const limit = options.limit ?? DEFAULT_ISSUE_LIMIT;
   const env = options.env ?? process.env;
@@ -203,9 +217,19 @@ export function findTaskForIssue(
   return null;
 }
 
+/** Quotes every line of the issue body so raw headings (e.g. `## Log`, `## Scope`) cannot become task sections. */
+function quoteIssueBody(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '> (No description provided in the issue.)';
+  return trimmed
+    .split(/\r?\n/)
+    .map((line) => (line ? `> ${line}` : '>'))
+    .join('\n');
+}
+
 function renderImportedTask(id: string, issue: GitHubIssue): string {
   const title = oneLine(issue.title) || `Issue #${issue.number}`;
-  const body = issue.body.trim() || '(No description provided in the issue.)';
+  const body = quoteIssueBody(issue.body);
   const sourceLine = issue.url.trim()
     ? `GitHub issue #${issue.number}: ${issue.url.trim()}\n\n`
     : '';

@@ -529,6 +529,9 @@ export function createServer(options: ServerOptions = {}): CoopServer {
       if (!project) return;
       const label = request.query.label?.trim() || project.config.issues.label;
       const listed = await listGitHubIssues(project.root, { label, env: ghEnv });
+      if (!listed.ok && listed.kind === 'invalid_label') {
+        return reply.code(400).send({ error: listed.reason });
+      }
       const state = store.loadState(project);
       const issues = listed.ok
         ? listed.issues.map((issue) => {
@@ -558,7 +561,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
       const label = body.label?.trim() || project.config.issues.label;
       const listed = await listGitHubIssues(project.root, { label, env: ghEnv });
       if (!listed.ok) {
-        throw new ServerActionError(502, listed.reason);
+        throw new ServerActionError(listed.kind === 'invalid_label' ? 400 : 502, listed.reason);
       }
       const targets =
         body.issueNumber !== undefined
