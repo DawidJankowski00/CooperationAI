@@ -6,3 +6,4 @@ docs/
 *.md
 test-results/
 playwright-report/
+**/__snapshots__/

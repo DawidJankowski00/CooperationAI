@@ -20,5 +20,8 @@
   },
   "dependencies": {
     "@cooperationai/core": "workspace:*"
+  },
+  "bin": {
+    "coop": "./dist/bin.js"
   }
 }
