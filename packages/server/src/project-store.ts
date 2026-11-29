@@ -5,8 +5,11 @@ import {
   agentIdSchema,
   appendEvent,
   applyChanges,
+  authorFamily,
   authorize,
   computeProgress,
+  CoopError,
+  createTasks,
   declareAgent,
   defaultProjectConfig,
   eventsLogPath,
@@ -14,6 +17,7 @@ import {
   parseOwnerQuestions,
   parseTaskFile,
   Presence,
+  readEvents,
   readProjectConfig,
   scopeChecklist,
   taskOverlap,
@@ -24,6 +28,8 @@ import {
   type Actor,
   type AgentCard,
   type AgentIdentity,
+  type CoopEvent,
+  type NewTaskInput,
   type OwnerQuestion,
   type Progress,
   type ProjectConfig,
@@ -317,19 +323,119 @@ export class ProjectStore {
     };
   }
 
-  /** Returns a single task with its graph state, waits, checklist, and safe body fields. */
-  getTaskDetail(state: LoadedProjectState, taskId: string) {
+  /** Returns a single task with its graph state, waits, checklist, history events, and safe body fields. */
+  async getTaskDetail(state: LoadedProjectState, taskId: string) {
     const wanted = taskId.trim().toUpperCase();
     const loaded = state.tasks.find((t) => t.task.id === wanted);
     if (!loaded) return null;
     const fromOutside = loaded.task.origin.startsWith('issue:');
+    const log = await readEvents(eventsLogPath(state.project.root));
+    const events: CoopEvent[] = log.events.filter((e) => e.task_id === loaded.task.id);
     return {
       task: loaded.task,
       state: state.graph.state(loaded.task.id),
       waits: state.graph.waits(loaded.task.id),
       checklist: scopeChecklist(loaded.body),
+      events,
       ...(fromOutside ? { untrustedContent: loaded.body } : { body: loaded.body }),
     };
+  }
+
+  /** Owner action: reserves or clears `reviewer_family`, refusing the author's own model family. */
+  async reserveReviewerFamily(
+    project: ServerProject,
+    taskId: string,
+    family: string | null,
+    now: Date,
+  ): Promise<{ id: string; reviewer_family: string | null }> {
+    const cleaned = family === null ? null : family.trim().toLowerCase();
+    if (cleaned !== null && !/^[a-z0-9][a-z0-9-]*$/.test(cleaned)) {
+      throw new ServerActionError(400, `Invalid model family "${family}".`);
+    }
+    const state = this.loadState(project);
+    const wanted = taskId.trim().toUpperCase();
+    const loaded = state.tasks.find((t) => t.task.id === wanted);
+    if (!loaded) throw new ServerActionError(404, `There is no task ${wanted}.`);
+
+    const authorFam = authorFamily(loaded.task);
+    if (cleaned !== null && authorFam !== null && cleaned === authorFam.toLowerCase()) {
+      throw new ServerActionError(
+        409,
+        `Reviewer family cannot be "${cleaned}": ${loaded.task.id} was written by the "${authorFam}" family. Choose another model family.`,
+      );
+    }
+
+    const { task } = await updateTaskFile(loaded.file, (doc) => {
+      doc.set('reviewer_family', cleaned);
+    });
+    await appendEvent(eventsLogPath(project.root), {
+      at: now.toISOString(),
+      type: 'status_change',
+      actor: 'owner',
+      task_id: task.id,
+      from: task.status,
+      to: task.status,
+      note: cleaned ? `reviewer_family:${cleaned}` : 'reviewer_family:clear',
+    });
+    return { id: task.id, reviewer_family: task.reviewer_family };
+  }
+
+  /** Owner action: creates a new task by hand via the core authoring helper. */
+  async createTaskByHand(
+    project: ServerProject,
+    input: NewTaskInput,
+    now: Date,
+  ): Promise<{ id: string; status: string }> {
+    try {
+      const created = await createTasks(project, [input], null, now);
+      const task = created.tasks[0] as { id: string; status: string };
+      return { id: task.id, status: task.status };
+    } catch (error) {
+      if (error instanceof CoopError) {
+        const status = error.kind === 'usage' ? 400 : error.kind === 'not_found' ? 404 : 409;
+        throw new ServerActionError(status, error.message);
+      }
+      throw error;
+    }
+  }
+
+  /** Owner action: edits editable fields and/or Markdown body of a task under its per-file lock. */
+  async editTaskByHand(
+    project: ServerProject,
+    taskId: string,
+    patch: {
+      title?: string;
+      area?: string | null;
+      estimate?: string | null;
+      depends_on?: string[];
+      files?: string[];
+      body?: string;
+    },
+    now: Date,
+  ): Promise<{ id: string }> {
+    const state = this.loadState(project);
+    const wanted = taskId.trim().toUpperCase();
+    const loaded = state.tasks.find((t) => t.task.id === wanted);
+    if (!loaded) throw new ServerActionError(404, `There is no task ${wanted}.`);
+
+    const { task } = await updateTaskFile(loaded.file, (doc) => {
+      if (patch.title !== undefined) doc.set('title', patch.title.trim());
+      if (patch.area !== undefined) doc.set('area', patch.area?.trim() || null);
+      if (patch.estimate !== undefined) doc.set('estimate', patch.estimate?.trim() || null);
+      if (patch.depends_on !== undefined)
+        doc.set('depends_on', patch.depends_on.map((d) => d.trim().toUpperCase()).filter(Boolean));
+      if (patch.files !== undefined)
+        doc.set('files', patch.files.map((f) => f.trim()).filter(Boolean));
+      if (patch.body !== undefined) doc.body = patch.body;
+    });
+    await appendEvent(eventsLogPath(project.root), {
+      at: now.toISOString(),
+      type: 'note',
+      actor: 'owner',
+      task_id: task.id,
+      note: 'edited',
+    });
+    return { id: task.id };
   }
 
   /** Owner action: sets or clears `assignee` on a task under its per-file lock. */

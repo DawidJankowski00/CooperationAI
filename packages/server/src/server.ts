@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
@@ -77,6 +77,30 @@ const blockBody = z.object({
 
 const unblockBody = z.object({
   to: z.enum(['todo', 'in_progress', 'review', 'repair', 'done']),
+});
+
+const reviewerFamilyBody = z.object({
+  family: z.string().min(1).nullable(),
+});
+
+const createTaskBody = z.object({
+  title: z.string().min(1),
+  area: z.string().optional(),
+  goal: z.string().optional(),
+  estimate: z.string().optional(),
+  dependsOn: z.array(z.string()).default([]),
+  files: z.array(z.string()).default([]),
+  scope: z.array(z.string()).default([]),
+  definitionOfDone: z.array(z.string()).default([]),
+});
+
+const editTaskBody = z.object({
+  title: z.string().min(1).optional(),
+  area: z.string().nullable().optional(),
+  estimate: z.string().nullable().optional(),
+  depends_on: z.array(z.string()).optional(),
+  files: z.array(z.string()).optional(),
+  body: z.string().optional(),
 });
 
 function defaultWebDistDir(): string | null {
@@ -227,7 +251,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
     async (request, reply) => {
       const project = await requireProject(request.params.id, reply);
       if (!project) return;
-      const detail = store.getTaskDetail(store.loadState(project), request.params.taskId);
+      const detail = await store.getTaskDetail(store.loadState(project), request.params.taskId);
       if (!detail)
         return reply.code(404).send({ error: `Task "${request.params.taskId}" not found.` });
       return detail;
@@ -500,19 +524,108 @@ export function createServer(options: ServerOptions = {}): CoopServer {
     },
   );
 
-  // Serve the built web app when available, with SPA fallback for non-API routes.
+  app.post<{ Params: { id: string; taskId: string } }>(
+    '/api/v1/projects/:id/tasks/:taskId/reviewer-family',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(reviewerFamilyBody, request.body);
+      const result = await store.reserveReviewerFamily(
+        project,
+        request.params.taskId,
+        body.family,
+        now(),
+      );
+      hub.emit(project.id, 'task_changed', {
+        projectId: project.id,
+        taskId: result.id,
+        at: now().toISOString(),
+      });
+      return result;
+    },
+  );
+
+  app.post<{ Params: { id: string } }>('/api/v1/projects/:id/tasks', async (request, reply) => {
+    const project = await requireProject(request.params.id, reply);
+    if (!project) return;
+    const body = parseBody(createTaskBody, request.body);
+    const result = await store.createTaskByHand(
+      project,
+      {
+        title: body.title,
+        dependsOn: body.dependsOn,
+        files: body.files,
+        scope: body.scope,
+        definitionOfDone: body.definitionOfDone,
+        ...(body.area ? { area: body.area } : {}),
+        ...(body.goal ? { goal: body.goal } : {}),
+        ...(body.estimate ? { estimate: body.estimate } : {}),
+      },
+      now(),
+    );
+    hub.emit(project.id, 'task_changed', {
+      projectId: project.id,
+      taskId: result.id,
+      at: now().toISOString(),
+    });
+    return reply.code(201).send(result);
+  });
+
+  app.patch<{ Params: { id: string; taskId: string } }>(
+    '/api/v1/projects/:id/tasks/:taskId',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(editTaskBody, request.body);
+      const result = await store.editTaskByHand(
+        project,
+        request.params.taskId,
+        {
+          ...(body.title !== undefined ? { title: body.title } : {}),
+          ...(body.area !== undefined ? { area: body.area } : {}),
+          ...(body.estimate !== undefined ? { estimate: body.estimate } : {}),
+          ...(body.depends_on !== undefined ? { depends_on: body.depends_on } : {}),
+          ...(body.files !== undefined ? { files: body.files } : {}),
+          ...(body.body !== undefined ? { body: body.body } : {}),
+        },
+        now(),
+      );
+      hub.emit(project.id, 'task_changed', {
+        projectId: project.id,
+        taskId: result.id,
+        at: now().toISOString(),
+      });
+      return result;
+    },
+  );
+
+  // Serve the built web app when available, with SPA fallback and per-run token injected into HTML.
   const webDist = options.webDistDir === undefined ? defaultWebDistDir() : options.webDistDir;
   if (webDist && existsSync(join(webDist, 'index.html'))) {
+    const rawHtml = readFileSync(join(webDist, 'index.html'), 'utf8');
+    const tokenMeta = `<meta name="coop-token" content="${token}" />`;
+    const indexHtml = rawHtml.includes('</head>')
+      ? rawHtml.replace('</head>', `  ${tokenMeta}\n  </head>`)
+      : `${tokenMeta}\n${rawHtml}`;
+    const sendIndex = (_request: unknown, reply: FastifyReply) =>
+      reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(indexHtml);
+
     void app.register(fastifyStatic, {
       root: webDist,
-      prefix: '/',
-      wildcard: false,
+      serve: false,
     });
+    app.get('/', sendIndex);
+    app.get('/index.html', sendIndex);
     app.setNotFoundHandler(async (request, reply) => {
       if (request.url.startsWith('/api/')) {
         return reply.code(404).send({ error: 'Not found.' });
       }
-      return reply.sendFile('index.html');
+      const pathname = request.url.split('?')[0] ?? '/';
+      const rel = pathname.replace(/^\/+/, '');
+      if (rel && rel !== 'index.html' && !rel.includes('..') && existsSync(join(webDist, rel))) {
+        return reply.sendFile(rel);
+      }
+      return sendIndex(request, reply);
     });
   }
 

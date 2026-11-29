@@ -1,0 +1,356 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`prompt snapshots per adapter (DoD) > matches EN and PL author/reviewer/repair prompts for antigravity 1`] = `
+{
+  "author_en": "You work as **antigravity** (model family **gemini**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: **CA-09 — Task page and Dispatch** (you are the author).
+- Say hello (\`coop_hello\`), then take it: \`coop_take_task CA-09\` (or \`coop take CA-09 --as antigravity\`).
+- Create the worktree: \`coop worktree CA-09 --branch <type>/<name>\` and work only there.
+- Only the scope; work outside it becomes a new task. Tests, and a sabotage proof for every fix and guard.
+- Run the checks, then \`coop_submit_for_review\` with your log.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "author_pl": "Pracujesz jako **antigravity** (rodzina modeli **gemini**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: **CA-09 — Task page and Dispatch** (jesteś autorem).
+- Przedstaw się (\`coop_hello\`), potem weź zadanie: \`coop_take_task CA-09\` (albo \`coop take CA-09 --as antigravity\`).
+- Utwórz worktree: \`coop worktree CA-09 --branch <typ>/<nazwa>\` i pracuj tylko tam.
+- Tylko zakres zadania; praca spoza niego to nowe zadanie. Testy i dowód sabotażu dla każdej poprawki i zabezpieczenia.
+- Uruchom sprawdzenia, potem \`coop_submit_for_review\` z logiem.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+  "repair_en": "You work as **antigravity** (model family **gemini**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: repair **CA-09 — Task page and Dispatch** after its review (you are the author).
+- Read the review round at the end of the task file. Fix in the worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); prove each fix by sabotage.
+- \`coop_repair_done\` with one answer per finding: "→ fixed in <sha> (test, sabotage)" or "→ declined: <reason>". There is one repair round only.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "repair_pl": "Pracujesz jako **antigravity** (rodzina modeli **gemini**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: poprawki w **CA-09 — Task page and Dispatch** po przeglądzie (jesteś autorem).
+- Przeczytaj rundę przeglądu na końcu pliku zadania. Poprawiaj w worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); każdą poprawkę potwierdź sabotażem.
+- \`coop_repair_done\` z odpowiedzią na każdą uwagę: „→ fixed in <sha> (test, sabotaż)” albo „→ declined: <powód>”. Jest tylko jedna runda poprawek.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+  "reviewer_en": "You work as **antigravity** (model family **gemini**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: review **CA-09 — Task page and Dispatch**.
+- Say hello (\`coop_hello\`), then \`coop_take_review CA-09\` (refused if your family wrote it).
+- Work in its worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); change no code. Check scope, definition of done and rules; run the checks; repeat one sabotage and restore it.
+- \`coop_add_review\`: each finding [important]/[nit]/[question] with file:line and a failure scenario; round 1 → repair if anything is important, else done.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "reviewer_pl": "Pracujesz jako **antigravity** (rodzina modeli **gemini**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: przegląd **CA-09 — Task page and Dispatch**.
+- Przedstaw się (\`coop_hello\`), potem \`coop_take_review CA-09\` (odmowa, jeśli napisała je Twoja rodzina).
+- Pracuj w jego worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); nie zmieniaj kodu. Sprawdź zakres, definicję ukończenia i zasady; uruchom sprawdzenia; powtórz jeden sabotaż i przywróć stan.
+- \`coop_add_review\`: każda uwaga [important]/[nit]/[question] z plik:linia i scenariuszem błędu; runda 1 → repair, jeśli coś jest ważne, inaczej done.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+}
+`;
+
+exports[`prompt snapshots per adapter (DoD) > matches EN and PL author/reviewer/repair prompts for claude-code 1`] = `
+{
+  "author_en": "You work as **claude-code** (model family **claude**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: **CA-09 — Task page and Dispatch** (you are the author).
+- Say hello (\`coop_hello\`), then take it: \`coop_take_task CA-09\` (or \`coop take CA-09 --as claude-code\`).
+- Create the worktree: \`coop worktree CA-09 --branch <type>/<name>\` and work only there.
+- Only the scope; work outside it becomes a new task. Tests, and a sabotage proof for every fix and guard.
+- Run the checks, then \`coop_submit_for_review\` with your log.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "author_pl": "Pracujesz jako **claude-code** (rodzina modeli **claude**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: **CA-09 — Task page and Dispatch** (jesteś autorem).
+- Przedstaw się (\`coop_hello\`), potem weź zadanie: \`coop_take_task CA-09\` (albo \`coop take CA-09 --as claude-code\`).
+- Utwórz worktree: \`coop worktree CA-09 --branch <typ>/<nazwa>\` i pracuj tylko tam.
+- Tylko zakres zadania; praca spoza niego to nowe zadanie. Testy i dowód sabotażu dla każdej poprawki i zabezpieczenia.
+- Uruchom sprawdzenia, potem \`coop_submit_for_review\` z logiem.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+  "repair_en": "You work as **claude-code** (model family **claude**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: repair **CA-09 — Task page and Dispatch** after its review (you are the author).
+- Read the review round at the end of the task file. Fix in the worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); prove each fix by sabotage.
+- \`coop_repair_done\` with one answer per finding: "→ fixed in <sha> (test, sabotage)" or "→ declined: <reason>". There is one repair round only.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "repair_pl": "Pracujesz jako **claude-code** (rodzina modeli **claude**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: poprawki w **CA-09 — Task page and Dispatch** po przeglądzie (jesteś autorem).
+- Przeczytaj rundę przeglądu na końcu pliku zadania. Poprawiaj w worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); każdą poprawkę potwierdź sabotażem.
+- \`coop_repair_done\` z odpowiedzią na każdą uwagę: „→ fixed in <sha> (test, sabotaż)” albo „→ declined: <powód>”. Jest tylko jedna runda poprawek.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+  "reviewer_en": "You work as **claude-code** (model family **claude**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: review **CA-09 — Task page and Dispatch**.
+- Say hello (\`coop_hello\`), then \`coop_take_review CA-09\` (refused if your family wrote it).
+- Work in its worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); change no code. Check scope, definition of done and rules; run the checks; repeat one sabotage and restore it.
+- \`coop_add_review\`: each finding [important]/[nit]/[question] with file:line and a failure scenario; round 1 → repair if anything is important, else done.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "reviewer_pl": "Pracujesz jako **claude-code** (rodzina modeli **claude**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: przegląd **CA-09 — Task page and Dispatch**.
+- Przedstaw się (\`coop_hello\`), potem \`coop_take_review CA-09\` (odmowa, jeśli napisała je Twoja rodzina).
+- Pracuj w jego worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); nie zmieniaj kodu. Sprawdź zakres, definicję ukończenia i zasady; uruchom sprawdzenia; powtórz jeden sabotaż i przywróć stan.
+- \`coop_add_review\`: każda uwaga [important]/[nit]/[question] z plik:linia i scenariuszem błędu; runda 1 → repair, jeśli coś jest ważne, inaczej done.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+}
+`;
+
+exports[`prompt snapshots per adapter (DoD) > matches EN and PL author/reviewer/repair prompts for codex 1`] = `
+{
+  "author_en": "You work as **codex** (model family **gpt**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: **CA-09 — Task page and Dispatch** (you are the author).
+- Say hello (\`coop_hello\`), then take it: \`coop_take_task CA-09\` (or \`coop take CA-09 --as codex\`).
+- Create the worktree: \`coop worktree CA-09 --branch <type>/<name>\` and work only there.
+- Only the scope; work outside it becomes a new task. Tests, and a sabotage proof for every fix and guard.
+- Run the checks, then \`coop_submit_for_review\` with your log.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "author_pl": "Pracujesz jako **codex** (rodzina modeli **gpt**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: **CA-09 — Task page and Dispatch** (jesteś autorem).
+- Przedstaw się (\`coop_hello\`), potem weź zadanie: \`coop_take_task CA-09\` (albo \`coop take CA-09 --as codex\`).
+- Utwórz worktree: \`coop worktree CA-09 --branch <typ>/<nazwa>\` i pracuj tylko tam.
+- Tylko zakres zadania; praca spoza niego to nowe zadanie. Testy i dowód sabotażu dla każdej poprawki i zabezpieczenia.
+- Uruchom sprawdzenia, potem \`coop_submit_for_review\` z logiem.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+  "repair_en": "You work as **codex** (model family **gpt**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: repair **CA-09 — Task page and Dispatch** after its review (you are the author).
+- Read the review round at the end of the task file. Fix in the worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); prove each fix by sabotage.
+- \`coop_repair_done\` with one answer per finding: "→ fixed in <sha> (test, sabotage)" or "→ declined: <reason>". There is one repair round only.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "repair_pl": "Pracujesz jako **codex** (rodzina modeli **gpt**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: poprawki w **CA-09 — Task page and Dispatch** po przeglądzie (jesteś autorem).
+- Przeczytaj rundę przeglądu na końcu pliku zadania. Poprawiaj w worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); każdą poprawkę potwierdź sabotażem.
+- \`coop_repair_done\` z odpowiedzią na każdą uwagę: „→ fixed in <sha> (test, sabotaż)” albo „→ declined: <powód>”. Jest tylko jedna runda poprawek.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+  "reviewer_en": "You work as **codex** (model family **gpt**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: review **CA-09 — Task page and Dispatch**.
+- Say hello (\`coop_hello\`), then \`coop_take_review CA-09\` (refused if your family wrote it).
+- Work in its worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); change no code. Check scope, definition of done and rules; run the checks; repeat one sabotage and restore it.
+- \`coop_add_review\`: each finding [important]/[nit]/[question] with file:line and a failure scenario; round 1 → repair if anything is important, else done.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "reviewer_pl": "Pracujesz jako **codex** (rodzina modeli **gpt**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: przegląd **CA-09 — Task page and Dispatch**.
+- Przedstaw się (\`coop_hello\`), potem \`coop_take_review CA-09\` (odmowa, jeśli napisała je Twoja rodzina).
+- Pracuj w jego worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); nie zmieniaj kodu. Sprawdź zakres, definicję ukończenia i zasady; uruchom sprawdzenia; powtórz jeden sabotaż i przywróć stan.
+- \`coop_add_review\`: każda uwaga [important]/[nit]/[question] z plik:linia i scenariuszem błędu; runda 1 → repair, jeśli coś jest ważne, inaczej done.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+}
+`;
+
+exports[`prompt snapshots per adapter (DoD) > matches EN and PL author/reviewer/repair prompts for gemini-cli 1`] = `
+{
+  "author_en": "You work as **gemini-cli** (model family **gemini**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: **CA-09 — Task page and Dispatch** (you are the author).
+- Say hello (\`coop_hello\`), then take it: \`coop_take_task CA-09\` (or \`coop take CA-09 --as gemini-cli\`).
+- Create the worktree: \`coop worktree CA-09 --branch <type>/<name>\` and work only there.
+- Only the scope; work outside it becomes a new task. Tests, and a sabotage proof for every fix and guard.
+- Run the checks, then \`coop_submit_for_review\` with your log.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "author_pl": "Pracujesz jako **gemini-cli** (rodzina modeli **gemini**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: **CA-09 — Task page and Dispatch** (jesteś autorem).
+- Przedstaw się (\`coop_hello\`), potem weź zadanie: \`coop_take_task CA-09\` (albo \`coop take CA-09 --as gemini-cli\`).
+- Utwórz worktree: \`coop worktree CA-09 --branch <typ>/<nazwa>\` i pracuj tylko tam.
+- Tylko zakres zadania; praca spoza niego to nowe zadanie. Testy i dowód sabotażu dla każdej poprawki i zabezpieczenia.
+- Uruchom sprawdzenia, potem \`coop_submit_for_review\` z logiem.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+  "repair_en": "You work as **gemini-cli** (model family **gemini**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: repair **CA-09 — Task page and Dispatch** after its review (you are the author).
+- Read the review round at the end of the task file. Fix in the worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); prove each fix by sabotage.
+- \`coop_repair_done\` with one answer per finding: "→ fixed in <sha> (test, sabotage)" or "→ declined: <reason>". There is one repair round only.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "repair_pl": "Pracujesz jako **gemini-cli** (rodzina modeli **gemini**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: poprawki w **CA-09 — Task page and Dispatch** po przeglądzie (jesteś autorem).
+- Przeczytaj rundę przeglądu na końcu pliku zadania. Poprawiaj w worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); każdą poprawkę potwierdź sabotażem.
+- \`coop_repair_done\` z odpowiedzią na każdą uwagę: „→ fixed in <sha> (test, sabotaż)” albo „→ declined: <powód>”. Jest tylko jedna runda poprawek.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+  "reviewer_en": "You work as **gemini-cli** (model family **gemini**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: review **CA-09 — Task page and Dispatch**.
+- Say hello (\`coop_hello\`), then \`coop_take_review CA-09\` (refused if your family wrote it).
+- Work in its worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); change no code. Check scope, definition of done and rules; run the checks; repeat one sabotage and restore it.
+- \`coop_add_review\`: each finding [important]/[nit]/[question] with file:line and a failure scenario; round 1 → repair if anything is important, else done.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "reviewer_pl": "Pracujesz jako **gemini-cli** (rodzina modeli **gemini**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: przegląd **CA-09 — Task page and Dispatch**.
+- Przedstaw się (\`coop_hello\`), potem \`coop_take_review CA-09\` (odmowa, jeśli napisała je Twoja rodzina).
+- Pracuj w jego worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); nie zmieniaj kodu. Sprawdź zakres, definicję ukończenia i zasady; uruchom sprawdzenia; powtórz jeden sabotaż i przywróć stan.
+- \`coop_add_review\`: każda uwaga [important]/[nit]/[question] z plik:linia i scenariuszem błędu; runda 1 → repair, jeśli coś jest ważne, inaczej done.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+}
+`;
+
+exports[`prompt snapshots per adapter (DoD) > matches EN and PL author/reviewer/repair prompts for opencode 1`] = `
+{
+  "author_en": "You work as **opencode** (model family **claude**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: **CA-09 — Task page and Dispatch** (you are the author).
+- Say hello (\`coop_hello\`), then take it: \`coop_take_task CA-09\` (or \`coop take CA-09 --as opencode\`).
+- Create the worktree: \`coop worktree CA-09 --branch <type>/<name>\` and work only there.
+- Only the scope; work outside it becomes a new task. Tests, and a sabotage proof for every fix and guard.
+- Run the checks, then \`coop_submit_for_review\` with your log.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "author_pl": "Pracujesz jako **opencode** (rodzina modeli **claude**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: **CA-09 — Task page and Dispatch** (jesteś autorem).
+- Przedstaw się (\`coop_hello\`), potem weź zadanie: \`coop_take_task CA-09\` (albo \`coop take CA-09 --as opencode\`).
+- Utwórz worktree: \`coop worktree CA-09 --branch <typ>/<nazwa>\` i pracuj tylko tam.
+- Tylko zakres zadania; praca spoza niego to nowe zadanie. Testy i dowód sabotażu dla każdej poprawki i zabezpieczenia.
+- Uruchom sprawdzenia, potem \`coop_submit_for_review\` z logiem.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+  "repair_en": "You work as **opencode** (model family **claude**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: repair **CA-09 — Task page and Dispatch** after its review (you are the author).
+- Read the review round at the end of the task file. Fix in the worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); prove each fix by sabotage.
+- \`coop_repair_done\` with one answer per finding: "→ fixed in <sha> (test, sabotage)" or "→ declined: <reason>". There is one repair round only.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "repair_pl": "Pracujesz jako **opencode** (rodzina modeli **claude**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: poprawki w **CA-09 — Task page and Dispatch** po przeglądzie (jesteś autorem).
+- Przeczytaj rundę przeglądu na końcu pliku zadania. Poprawiaj w worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); każdą poprawkę potwierdź sabotażem.
+- \`coop_repair_done\` z odpowiedzią na każdą uwagę: „→ fixed in <sha> (test, sabotaż)” albo „→ declined: <powód>”. Jest tylko jedna runda poprawek.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+  "reviewer_en": "You work as **opencode** (model family **claude**) on the project in \`C:\\dev\\CooperationAI\`, coordinated by CooperationAI. Another model family reviews your work; you never review your own family's.
+
+Before anything: read \`C:/dev/CooperationAI/.coop/AGENTS.md\` completely, then tell me in one sentence how many rules are in "Rules that must never be broken" (there are 7).
+
+Your task: review **CA-09 — Task page and Dispatch**.
+- Say hello (\`coop_hello\`), then \`coop_take_review CA-09\` (refused if your family wrote it).
+- Work in its worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); change no code. Check scope, definition of done and rules; run the checks; repeat one sabotage and restore it.
+- \`coop_add_review\`: each finding [important]/[nit]/[question] with file:line and a failure scenario; round 1 → repair if anything is important, else done.
+
+Finish after this one task: tell me what you did, the status you set, and what you did not check. Then wait for me.
+",
+  "reviewer_pl": "Pracujesz jako **opencode** (rodzina modeli **claude**) przy projekcie w \`C:\\dev\\CooperationAI\`, koordynowanym przez CooperationAI. Twoją pracę sprawdza inna rodzina modeli; nigdy nie przeglądasz pracy własnej rodziny.
+
+Zanim cokolwiek zrobisz: przeczytaj w całości \`C:/dev/CooperationAI/.coop/AGENTS.md\` i potwierdź mi w jednym zdaniu, ile zasad jest w „Rules that must never be broken” (jest ich 7).
+
+Twoje zadanie: przegląd **CA-09 — Task page and Dispatch**.
+- Przedstaw się (\`coop_hello\`), potem \`coop_take_review CA-09\` (odmowa, jeśli napisała je Twoja rodzina).
+- Pracuj w jego worktree (\`C:\\dev\\CooperationAI-wt\\CA-09\`); nie zmieniaj kodu. Sprawdź zakres, definicję ukończenia i zasady; uruchom sprawdzenia; powtórz jeden sabotaż i przywróć stan.
+- \`coop_add_review\`: każda uwaga [important]/[nit]/[question] z plik:linia i scenariuszem błędu; runda 1 → repair, jeśli coś jest ważne, inaczej done.
+
+Kończysz po tym jednym zadaniu: powiedz, co zrobiłeś, jaki status ustawiłeś i czego nie sprawdziłeś. Potem czekaj na mnie.
+",
+}
+`;
