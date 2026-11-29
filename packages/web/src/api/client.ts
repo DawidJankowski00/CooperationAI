@@ -1,8 +1,9 @@
-import type { AgentCard, Progress, Task } from '@cooperationai/core';
+import type { AgentCard, Progress, Task, TaskState } from '@cooperationai/core';
 import {
   API_BASE,
   ApiError,
   type ApiClient,
+  type GraphData,
   type ProgressSnapshot,
   type ProjectAbout,
   type ProjectBoard,
@@ -52,6 +53,31 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         progress,
         agents: agentsRes.agents,
         notes: progress.notes ?? '',
+      };
+    },
+    async getGraph(projectId): Promise<GraphData | null> {
+      const encoded = encodeURIComponent(projectId);
+      const [about, tasksRes, board] = await Promise.all([
+        getJson<ProjectAbout>(`/projects/${encoded}/about`, fetcher),
+        getJson<{ tasks: (Task & { state: TaskState })[] }>(`/projects/${encoded}/tasks`, fetcher),
+        getJson<ProjectBoard>(`/projects/${encoded}/board`, fetcher),
+      ]);
+      if (!about || !tasksRes || !board) return null;
+      return {
+        projectName: about.name,
+        tasks: tasksRes.tasks.map((t) => ({
+          id: t.id,
+          title: t.title,
+          kind: t.kind,
+          parent: t.parent,
+          state: t.state,
+          dependsOn: t.depends_on,
+          estimate: t.estimate,
+          author: t.author,
+          reviewer: t.reviewer,
+          area: t.area,
+        })),
+        criticalPath: board.criticalPath.ids,
       };
     },
     subscribeEvents(projectId, onEvent, onStatus) {

@@ -1,4 +1,4 @@
-import type { ApiClient, ProgressSnapshot, ProjectAbout } from './contract.js';
+import type { ApiClient, GraphData, ProgressSnapshot, ProjectAbout } from './contract.js';
 
 /** Example projects for development and the browser tests (`vite --mode mock`). */
 export const MOCK_PROJECTS: ProjectAbout[] = [
@@ -351,11 +351,43 @@ const MOCK_PROGRESS: Record<string, ProgressSnapshot> = {
   },
 };
 
+/** Dependencies of the example tasks (the board only lists the unmerged ones). */
+const MOCK_DEPENDS: Record<string, string[]> = {
+  'CA-01': ['CA-00'],
+  'CA-02': ['CA-00'],
+  'CA-03': ['CA-01'],
+  'CA-04': ['CA-01'],
+  'CA-05': ['CA-02'],
+  'CA-07': ['CA-03'],
+};
+
+function mockGraph(projectId: string): GraphData | null {
+  const progress = MOCK_PROGRESS[projectId];
+  if (!progress) return null;
+  return {
+    projectName: progress.projectName,
+    tasks: progress.board.tasks.map((t) => ({
+      id: t.id,
+      title: t.title,
+      kind: t.kind,
+      parent: t.parent,
+      state: t.state,
+      dependsOn: MOCK_DEPENDS[t.id] ?? [],
+      estimate: t.estimate,
+      author: t.author,
+      reviewer: t.reviewer,
+      area: t.area,
+    })),
+    criticalPath: progress.board.criticalPath.ids,
+  };
+}
+
 export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiClient {
   return {
     listProjects: () => Promise.resolve(projects.map(({ id, name }) => ({ id, name }))),
     getAbout: (projectId) => Promise.resolve(projects.find((p) => p.id === projectId) ?? null),
     getProgressSnapshot: (projectId) => Promise.resolve(MOCK_PROGRESS[projectId] ?? null),
+    getGraph: (projectId) => Promise.resolve(mockGraph(projectId)),
     subscribeEvents: () => () => undefined,
   };
 }

@@ -86,8 +86,31 @@ export interface ProgressSnapshot {
   notes: string;
 }
 
+/** One task in the dependency graph (main plan §5.3). */
+export interface GraphTask {
+  id: string;
+  title: string;
+  kind: TaskKind;
+  parent: string | null;
+  state: TaskState;
+  dependsOn: string[];
+  estimate: string | null;
+  author: string | null;
+  reviewer: string | null;
+  area: string | null;
+}
+
+export interface GraphData {
+  projectName: string;
+  tasks: GraphTask[];
+  /** Ids of the critical path, first to last (unmerged tasks only). */
+  criticalPath: string[];
+}
+
 export interface ApiClient {
   listProjects(): Promise<ProjectSummary[]>;
+  /** Null when the project is not registered. */
+  getGraph(projectId: string): Promise<GraphData | null>;
   /** Null when the project is not registered. */
   getAbout(projectId: string): Promise<ProjectAbout | null>;
   /** Null when the project is not registered. */
