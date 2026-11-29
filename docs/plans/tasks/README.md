@@ -2,6 +2,10 @@
 
 Tasks of the [main plan](../00-main-plan.md), one file each, written by one model family and reviewed by another. Until CooperationAI can run its own board (CA-21), the workflow below is done by hand, exactly as the app will later enforce it.
 
+## Where the board lives
+
+The live status of every task is in the task files of the **main checkout**: always edit `C:\dev\CooperationAI\docs\plans\tasks\CA-*.md` by that absolute path, never the copy inside a worktree. These edits stay uncommitted in the main checkout; the owner commits them together with each merge.
+
 ## Front matter
 
 See [`_template.md`](_template.md) and main plan §4.1. `id` never changes; `merged` holds the sha of the merge into `main`.
