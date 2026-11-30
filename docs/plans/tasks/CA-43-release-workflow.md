@@ -31,6 +31,8 @@ Plan: [00-main-plan.md](../00-main-plan.md) §14, Q2. Common definition of done:
 
 For the owner, a release is only "bump the version, push a tag `vX.Y.Z`". Users get it with `npx -y cooperationai` / `npm i -g cooperationai`, and the GitHub Release has the changes and the `.tgz`. The owner chose npm as the main channel and the GitHub Release as the release page and fallback (2026-11-30).
 
+**On hold (owner, 2026-11-30):** the GitHub Actions minutes are used up, so no workflow runs for now. `v0.1.0` is released by hand (`pnpm release:pack`, `pnpm release:verify`, `gh release create`, `npm publish`), and pushes carry `[skip ci]` until the minutes are back.
+
 ## Scope
 
 - [ ] `.github/workflows/release.yml` on `push: tags: ['v*']`. It checks that the tag equals `packages/cli/package.json` `version` (else fails before building), then runs `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm release:pack`, `pnpm release:verify`
