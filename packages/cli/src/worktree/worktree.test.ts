@@ -257,6 +257,35 @@ describe('coop worktree', () => {
       rmSync(fakeBin, { recursive: true, force: true });
     }
   });
+
+  it('excludes newly created MCP configs when the tool was installed after coop connect', async () => {
+    const fakeBin = mkdtempSync(join(tmpdir(), 'coop-wt-late-tool-'));
+    try {
+      // Connect while NO agent tool is installed (so /.mcp.json is not excluded yet).
+      const dynamicEnv: NodeJS.ProcessEnv = { PATH: '' };
+      p = testProject({}, 'demo', dynamicEnv);
+      p.task('CA-07', { title: 'Progress view' });
+      expect((await p.coop('connect')).code).toBe(0);
+      expect(readFileSync(join(p.root, '.git', 'info', 'exclude'), 'utf8')).not.toContain(
+        '/.mcp.json',
+      );
+
+      // Install fake claude after connect, then create the task worktree.
+      mkdirSync(fakeBin, { recursive: true });
+      writeFileSync(join(fakeBin, process.platform === 'win32' ? 'claude.cmd' : 'claude'), '');
+      dynamicEnv['PATH'] = fakeBin;
+      dynamicEnv['PATHEXT'] = '.EXE;.CMD';
+
+      const res = await p.coop('worktree', 'CA-07', '--branch', 'feat/progress-view');
+      expect(res.code).toBe(0);
+      const wtPath = join(p.root, '..', 'demo-wt', 'CA-07');
+      expect(existsSync(join(wtPath, '.mcp.json'))).toBe(true);
+      expect(readFileSync(join(p.root, '.git', 'info', 'exclude'), 'utf8')).toContain('/.mcp.json');
+      expect(gitIn(wtPath, 'status', '--short').trim()).toBe('');
+    } finally {
+      rmSync(fakeBin, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('connect keeps the rules current', () => {
