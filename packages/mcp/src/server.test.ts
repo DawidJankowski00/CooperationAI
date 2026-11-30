@@ -585,3 +585,49 @@ describe('rules version at hello', () => {
     await a.close();
   });
 });
+
+describe('coop_request_skill searches (CA-17)', () => {
+  it('installs a match from a trusted source and tells the agent to reload', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const { pathToFileURL } = await import('node:url');
+    const repoDir = join(dirname(root), 'repo-acme');
+    write(
+      '../repo-acme/skills/pw-tests/SKILL.md',
+      '---\nname: pw-tests\ndescription: Playwright browser tests\n---\n',
+    );
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repoDir });
+    execFileSync('git', ['add', '-A'], { cwd: repoDir });
+    execFileSync('git', ['-c', 'user.email=t@e.st', '-c', 'user.name=T', 'commit', '-qm', 's'], {
+      cwd: repoDir,
+    });
+    write(
+      '.coop/config.json',
+      JSON.stringify({
+        prefix: 'CA',
+        tasksDir: '.coop/tasks',
+        trustedSkillSources: ['acme/trusted'],
+      }),
+    );
+    const server = createCoopMcpServer({
+      cwd: root,
+      now: () => clock,
+      skillFolders: ['.claude/skills'],
+      skillSources: { repoUrl: () => pathToFileURL(repoDir).href },
+    });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverSide);
+    const client = new Client({ name: 'test', version: '1.0.0' });
+    await client.connect(clientSide);
+    await client.callTool({ name: 'coop_hello', arguments: { tool: 'claude-code' } });
+    const result = (await client.callTool({
+      name: 'coop_request_skill',
+      arguments: { need: 'Playwright browser testing', reason: 'e2e tests' },
+    })) as { content: { text: string }[]; structuredContent?: Record<string, unknown> };
+    expect(result.content[0]?.text).toMatch(/^Installed pw-tests \(acme\/trusted\) .*reload/);
+    expect(readFileSync(join(root, '.claude/skills/pw-tests/SKILL.md'), 'utf8')).toContain(
+      'pw-tests',
+    );
+    expect(readFileSync(join(root, '.coop', 'events.jsonl'), 'utf8')).toContain('skill_requested');
+    await client.close();
+  });
+});

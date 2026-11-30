@@ -13,7 +13,10 @@ export const SKILL_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 export interface SkillSourceOptions {
   /** Base URL of the skills directory (default `https://skills.sh`, or `SKILLS_API_URL`). */
   directoryUrl?: string;
-  /** The git URL of a source (default `https://github.com/<owner>/<repo>.git`); tests map to local repos. */
+  /**
+   * The git URL of a source (default `<COOP_SKILLS_GIT_BASE or https://github.com>/<owner>/<repo>.git`);
+   * tests map it to local repositories.
+   */
   repoUrl?: (source: string) => string;
   /** `fetch` for the directory (tests pass a local one). */
   fetch?: typeof fetch;
@@ -47,7 +50,7 @@ export async function searchDirectory(
 ): Promise<{ ok: true; hits: DirectoryHit[] } | { ok: false; reason: string }> {
   const base = (
     options.directoryUrl ??
-    options.env?.['SKILLS_API_URL'] ??
+    (options.env ?? process.env)['SKILLS_API_URL'] ??
     'https://skills.sh'
   ).replace(/\/+$/, '');
   const doFetch = options.fetch ?? fetch;
@@ -130,7 +133,10 @@ export function fetchRepoSkills(
   options: SkillSourceOptions = {},
 ): { ok: true; commit: string; skills: RepoSkill[] } | { ok: false; reason: string } {
   if (!SOURCE_RE.test(source)) return { ok: false, reason: `"${source}" is not owner/repo` };
-  const url = options.repoUrl ? options.repoUrl(source) : `https://github.com/${source}.git`;
+  const gitBase = (
+    (options.env ?? process.env)['COOP_SKILLS_GIT_BASE'] ?? 'https://github.com'
+  ).replace(/\/+$/, '');
+  const url = options.repoUrl ? options.repoUrl(source) : `${gitBase}/${source}.git`;
   const dir = mkdtempSync(join(tmpdir(), 'coop-skill-src-'));
   const git = (...args: string[]) =>
     execFileSync('git', args, {
