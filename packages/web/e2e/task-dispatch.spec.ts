@@ -92,14 +92,14 @@ test.describe('Dispatch page', () => {
     const card08 = page.locator('[data-dispatch-task="CA-08"]');
     await expect(card08).toBeVisible();
 
-    // Claude Code supports claude://code/new?q=...
+    // Claude Code supports claude-cli://open?q=...&cwd=...
     await card08.getByLabel('Agent').selectOption('claude-code');
     const openLink = card08.getByRole('link', { name: 'Open CA-08 in Claude Code' });
     await expect(openLink).toBeVisible();
     const href = await openLink.getAttribute('href');
-    expect(href).toMatch(/^claude:\/\/code\/new\?q=/);
+    expect(href).toMatch(/^claude-cli:\/\/open\?q=/);
     expect(href).toContain('CA-08');
-    expect(href).toContain('&folder=');
+    expect(href).toContain('&cwd=');
     await expect(card08.getByRole('button', { name: 'Copy prompt' })).toBeVisible();
 
     // Agents without a documented prompt scheme show only Copy prompt.
@@ -217,6 +217,8 @@ test.describe('Task page (live server)', () => {
   test('blocks merge with check output when a check fails, then merges with one click when checks pass (CA-20 DoD)', async ({
     page,
   }) => {
+    // Two real git merges with checks: under parallel workers on Windows this can pass 30 s.
+    test.slow();
     const tempRoot = mkdtempSync(join(tmpdir(), 'coop-merge-e2e-'));
     const projectDir = join(tempRoot, 'demo-repo');
     const wtDir = join(tempRoot, 'wt-CA-02');

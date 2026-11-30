@@ -9,6 +9,7 @@ import {
   installOwnSkills,
   isOurRulesCopy,
   renderRulesCopy,
+  writeAgentConfigs,
   type SkillsReport,
 } from '@cooperationai/adapters';
 import {
@@ -42,6 +43,11 @@ export interface WorktreeReport {
   base: string;
   rules: string;
   stubs: string[];
+  configs: {
+    created: string[];
+    changed: string[];
+    skipped: { path: string; reason: string }[];
+  };
   skills: Pick<SkillsReport, 'created' | 'changed' | 'skipped'>;
   skipped: { path: string; reason: string }[];
 }
@@ -126,24 +132,31 @@ export async function createTaskWorktree(
       if (existing === null) toExclude.push(`/${antigravity.rulesCopy}`);
     }
   }
-  // Install CooperationAI's own skills for detected tools (without creating `.coop/` in the worktree).
+  // Write MCP configs and install CooperationAI's own skills for detected tools
+  // (without creating `.coop/` in the worktree).
   const env = options.env ?? process.env;
   const home = env['HOME'] ?? env['USERPROFILE'];
   const detectedAdapters = detectAdapters({
     env,
     ...(home ? { home } : {}),
   });
+  let configs: WorktreeReport['configs'] = { created: [], changed: [], skipped: [] };
   let skills: Pick<SkillsReport, 'created' | 'changed' | 'skipped'> = {
     created: [],
     changed: [],
     skipped: [],
   };
   if (detectedAdapters.length > 0) {
-    const skillsReport = await installOwnSkills(
-      path,
-      detectedAdapters.map((d) => d.adapter),
-      { writeLock: false },
-    );
+    const adapters = detectedAdapters.map((d) => d.adapter);
+    const agentConfigs = await writeAgentConfigs(path, adapters, { rulesPath: rules });
+    configs = {
+      created: agentConfigs.created,
+      changed: agentConfigs.changed,
+      skipped: agentConfigs.skipped,
+    };
+    toExclude.push(...agentConfigs.excludes.map((f) => `/${f}`));
+
+    const skillsReport = await installOwnSkills(path, adapters, { writeLock: false });
     skills = {
       created: skillsReport.created,
       changed: skillsReport.changed,
@@ -172,12 +185,21 @@ export async function createTaskWorktree(
     base,
     rules,
     stubs: files.stubs,
+    configs,
     skills,
     skipped: files.skipped,
   };
 }
 
 export function formatWorktreeReport(r: WorktreeReport): string {
+  const configEntries = [
+    ...r.configs.created.map((p) => `  + ${p}`),
+    ...r.configs.changed.map((p) => `  ~ ${p}`),
+    ...r.configs.skipped.map((s) => `  = ${s.path} (${s.reason})`),
+  ];
+  const configLines = configEntries.length
+    ? ['Agent configs:', ...configEntries]
+    : ['Agent configs: none written (no agent tools detected)'];
   const formattedSkills = formatSkillsReport({ ...r.skills, excludes: [] });
   const skillsLines = formattedSkills
     ? ['Skills:', ...formattedSkills.split('\n').map((l) => `  ${l}`)]
@@ -188,6 +210,7 @@ export function formatWorktreeReport(r: WorktreeReport): string {
     r.stubs.length
       ? `Rules for agents: ${r.stubs.join(', ')} point to ${r.rules}`
       : `Rules: ${r.rules}`,
+    ...configLines,
     ...skillsLines,
     ...r.skipped.map((s) => `Kept: ${s.path} — ${s.reason}`),
     `Open your agent in ${r.path} and work only there.`,

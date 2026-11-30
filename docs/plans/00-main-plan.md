@@ -380,6 +380,8 @@ graph LR
   CA30 --> CA31[CA-31 Auto-dispatch]
   CA30 --> CA32[CA-32 Run history]
   CA09 --> CA33[CA-33 Desktop apps]
+  CA33 --> CA35[CA-35 Notifications wiring]
+  CA09 --> CA36[CA-36 Open in app]
 ```
 
 ## 16. Open questions (owner)

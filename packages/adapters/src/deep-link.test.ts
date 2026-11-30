@@ -13,6 +13,9 @@ describe('desktop app deep links (CA-36)', () => {
       expect(Object.hasOwn(DESKTOP_DEEP_LINKS, adapter.id)).toBe(true);
     }
     expect(adapterSupportsDeepLink('claude-code')).toBe(true);
+    expect(DESKTOP_DEEP_LINKS['claude-code']?.docUrl).toBe(
+      'https://code.claude.com/docs/en/deep-links',
+    );
     expect(adapterSupportsDeepLink('gemini-cli')).toBe(false);
     expect(adapterSupportsDeepLink('antigravity')).toBe(false);
     expect(adapterSupportsDeepLink('codex')).toBe(false);
@@ -27,21 +30,28 @@ describe('desktop app deep links (CA-36)', () => {
     });
     expect(result).toEqual({
       ok: true,
-      scheme: 'claude',
+      scheme: 'claude-cli',
       url:
-        'claude://code/new?q=' +
+        'claude-cli://open?q=' +
         'Zr%C3%B3b%20%22CA-36%22%20z%20%C5%BC%C3%B3%C5%82ci%C4%85%20%26%20' +
         "'testem'%20%E2%80%94%20100%25" +
-        '&folder=C%3A%5Cdev%5CCooperationAI-wt%5CCA-36',
+        '&cwd=C%3A%5Cdev%5CCooperationAI-wt%5CCA-36',
     });
   });
 
-  it('omits folder when not provided and rejects empty prompts', () => {
+  it('omits cwd when folder is absent or relative, and rejects empty prompts', () => {
     expect(buildDesktopDeepLink('claude-code', 'Hello world')).toEqual({
       ok: true,
-      scheme: 'claude',
-      url: 'claude://code/new?q=Hello%20world',
+      scheme: 'claude-cli',
+      url: 'claude-cli://open?q=Hello%20world',
     });
+    expect(buildDesktopDeepLink('claude-code', 'Hello world', { folder: 'relative/path' })).toEqual(
+      {
+        ok: true,
+        scheme: 'claude-cli',
+        url: 'claude-cli://open?q=Hello%20world',
+      },
+    );
     expect(buildDesktopDeepLink('claude-code', '   ')).toEqual({
       ok: false,
       reason: 'empty',
