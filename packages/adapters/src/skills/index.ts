@@ -1,3 +1,3 @@
 export * from './skill-files.js';
-export * from './diff.js';
+export { lineDiff } from '@cooperationai/core';
 export * from './install.js';

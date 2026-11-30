@@ -8,6 +8,7 @@ export * from './detect/index.js';
 export * from './project/index.js';
 export * from './templates/index.js';
 export * from './planning/index.js';
+export * from './skills/index.js';
 export * from './github/index.js';
 export * from './merge/index.js';
 
