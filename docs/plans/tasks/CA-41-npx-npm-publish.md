@@ -18,7 +18,7 @@ estimate: 0.5d
 branch: build/npm-package
 worktree: C:\dev\CooperationAI-wt\CA-41
 round: 1
-merged:
+merged: 8a1cd4f
 issue:
 blocked_reason:
 ---

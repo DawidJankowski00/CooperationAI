@@ -18,7 +18,7 @@ estimate: 0.5d
 branch: fix/runs-test-cleanup-eperm
 worktree: C:\dev\CooperationAI-wt\CA-42
 round: 1
-merged:
+merged: 03353df
 issue:
 blocked_reason:
 ---
