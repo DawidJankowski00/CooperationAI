@@ -19,6 +19,7 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
+    "@cooperationai/adapters": "workspace:*",
     "@cooperationai/core": "workspace:*",
     "@fastify/static": "^11.0.0",
     "fastify": "^5.12.8",

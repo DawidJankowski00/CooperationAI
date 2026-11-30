@@ -5,6 +5,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import { detectAdapters } from '@cooperationai/adapters';
 import {
   addQuestions,
   appendEvent,
@@ -15,12 +16,15 @@ import {
   CoopError,
   createTasks,
   declareAgent,
+  ensureGitExcludes,
   eventsLogPath,
   findLoadedTask,
   loadProjectState,
   openProject,
   recordPresence,
   rulesFileVersion,
+  searchSkills,
+  type SkillSourceOptions,
   RULES_FILE,
   RULES_VERSION,
   withFileLock,
@@ -40,6 +44,10 @@ export interface CoopMcpOptions {
   /** The project folder, when it should not be found from `cwd`. */
   project?: string;
   now?: () => Date;
+  /** Where skills are searched and fetched (tests point them at local fakes; CA-17). */
+  skillSources?: SkillSourceOptions;
+  /** Project skill folders to install into (default: those of the detected agent tools). */
+  skillFolders?: readonly string[];
 }
 
 const UNTRUSTED_NOTE =
@@ -599,7 +607,7 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
     {
       title: 'Ask for a skill',
       description:
-        'When you lack knowledge of a tool or library: say what you need and why. The request is recorded for the owner (the skill search comes in a later version).',
+        'When you lack knowledge of a tool or library: say what you need and why. CooperationAI searches for a skill: one from a trusted source is installed (reload your skills), others are proposed to the owner. The request is recorded either way.',
       inputSchema: { need: z.string().min(1), reason: z.string().min(1) },
     },
     tool(async (args: { need: string; reason: string }, p, agent) => {
@@ -610,9 +618,35 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
         actor_family: agent.family,
         note: `${args.need.trim()} — ${args.reason.trim()}`,
       });
-      return ok('Recorded. The owner sees it; go on without the skill for now.', {
-        recorded: true,
-      });
+      // Search (main plan §10.3): trusted matches are installed, the rest wait for the owner.
+      let installed: string[] = [];
+      let proposed: string[] = [];
+      try {
+        const detected = [...new Set(detectAdapters().map((d) => d.adapter.projectSkills))];
+        const report = await searchSkills(p, {
+          ...(options.skillSources ?? {}),
+          folders: options.skillFolders ?? (detected.length ? detected : ['.agents/skills']),
+          need: args.need,
+          now: now(),
+        });
+        installed = report.installed.map((s) => `${s.name} (${s.source})`);
+        proposed = report.proposed.map((s) => `${s.name} (${s.source})`);
+        if (report.excludes.length) {
+          try {
+            await ensureGitExcludes(p.root, report.excludes);
+          } catch {
+            // not a git repository
+          }
+        }
+      } catch {
+        // The search is a bonus: the request is recorded either way.
+      }
+      const text = installed.length
+        ? `Installed ${installed.join(', ')} from a trusted source: reload your skills (or start a new session) to use it.`
+        : proposed.length
+          ? `Proposed to the owner: ${proposed.join(', ')}. Nothing is installed until the owner accepts; go on without it for now.`
+          : 'Recorded. No matching skill was found; the owner sees your request. Go on without the skill for now.';
+      return ok(text, { recorded: true, installed, proposed });
     }),
   );
 

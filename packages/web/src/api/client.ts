@@ -12,6 +12,9 @@ import {
   ApiError,
   type AgentTaskApprovalSettings,
   type ApiClient,
+  type SkillSearchResult,
+  type SkillsSnapshot,
+  type SkillUpdateCheck,
   type DispatchSnapshot,
   type DispatchTask,
   type GraphData,
@@ -280,6 +283,57 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         fetcher,
       );
       return result.agentTasks;
+    },
+    getSkills(projectId) {
+      return getJson<SkillsSnapshot>(`/projects/${encodeURIComponent(projectId)}/skills`, fetcher);
+    },
+    searchSkills(projectId) {
+      return mutateJson<SkillSearchResult>(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/skills/search`,
+        {},
+        fetcher,
+      );
+    },
+    async installSkill(projectId, source, name) {
+      await mutateJson(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/skills/install`,
+        { source, name },
+        fetcher,
+      );
+    },
+    async dismissSkill(projectId, source, name) {
+      await mutateJson(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/skills/dismiss`,
+        { source, name },
+        fetcher,
+      );
+    },
+    checkSkillUpdate(projectId, name) {
+      return mutateJson<SkillUpdateCheck>(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/skills/${encodeURIComponent(name)}/check-update`,
+        {},
+        fetcher,
+      );
+    },
+    async updateSkill(projectId, name) {
+      await mutateJson(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/skills/${encodeURIComponent(name)}/update`,
+        {},
+        fetcher,
+      );
+    },
+    async removeSkill(projectId, name) {
+      await mutateJson(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/skills/${encodeURIComponent(name)}/remove`,
+        {},
+        fetcher,
+      );
     },
     async getIssues(projectId, label): Promise<IssuesSnapshot | null> {
       const encoded = encodeURIComponent(projectId);

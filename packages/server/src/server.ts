@@ -4,8 +4,19 @@ import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { detectAdapters } from '@cooperationai/adapters';
 import {
+  checkSkillUpdate,
   closeMergedIssues,
+  dismissProposal,
+  ensureGitExcludes,
+  installProposal,
+  readProposals,
+  readSkillsLock,
+  removeSkill,
+  searchSkills,
+  updateSkill,
+  type SkillSourceOptions,
   declareAgent,
   findTaskForIssue,
   importGitHubIssues,
@@ -49,6 +60,10 @@ export interface ServerOptions extends ProjectStoreOptions {
   issuePollIntervalMs?: number;
   /** Clock function for deterministic tests. */
   now?: () => Date;
+  /** Where skills are searched and fetched (tests point them at local fakes; CA-17). */
+  skillSources?: SkillSourceOptions;
+  /** Project skill folders to install into (default: those of the detected agent tools). */
+  skillFolders?: readonly string[];
 }
 
 export interface CoopServer {
@@ -130,6 +145,13 @@ const approvalBody = z
   .refine((b) => b.requireApproval !== undefined || b.requireApprovalForFirstPlan !== undefined, {
     message: 'Say requireApproval or requireApprovalForFirstPlan.',
   });
+
+const skillRef = z.object({
+  source: z.string().regex(/^[A-Za-z0-9][\w.-]{0,99}\/[A-Za-z0-9][\w.-]{0,99}$/),
+  name: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/i),
+});
+
+const skillSearchBody = z.object({ need: z.string().trim().min(2).max(200).optional() });
 
 const importIssuesBody = z.object({
   label: z.string().min(1).optional(),
@@ -796,6 +818,128 @@ export function createServer(options: ServerOptions = {}): CoopServer {
         importedCount,
         skippedCount: results.length - importedCount,
       };
+    },
+  );
+
+  // Skills (main plan §10.2, CA-17): search, install, update with a diff, remove.
+  const skillContext = () => {
+    const detected = [...new Set(detectAdapters().map((d) => d.adapter.projectSkills))];
+    return {
+      ...(options.skillSources ?? {}),
+      folders: options.skillFolders ?? (detected.length ? detected : ['.agents/skills']),
+      now: now(),
+    };
+  };
+  const excludeSkills = async (root: string, excludes: readonly string[]) => {
+    if (excludes.length === 0) return;
+    try {
+      await ensureGitExcludes(root, excludes);
+    } catch {
+      // Not a git repository: nothing to exclude.
+    }
+  };
+  const skillChanged = (projectId: string) =>
+    hub.emit(projectId, 'config_changed', { projectId, at: now().toISOString() });
+
+  app.get<{ Params: { id: string } }>('/api/v1/projects/:id/skills', async (request, reply) => {
+    const project = await requireProject(request.params.id, reply);
+    if (!project) return;
+    const lock = readSkillsLock(project.root);
+    return {
+      installed: Object.entries(lock.skills)
+        .map(([name, s]) => ({
+          name,
+          source: s.source,
+          commit: s.commit ?? null,
+          paths: s.paths,
+          hasScripts: s.hasScripts === true,
+          own: s.source === 'cooperationai',
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+      proposals: readProposals(project.root),
+      trustedSources: project.config.trustedSkillSources,
+    };
+  });
+
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/projects/:id/skills/search',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(skillSearchBody, request.body ?? {});
+      const report = await searchSkills(project, {
+        ...skillContext(),
+        ...(body.need ? { need: body.need } : {}),
+      });
+      await excludeSkills(project.root, report.excludes);
+      skillChanged(project.id);
+      return report;
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/projects/:id/skills/install',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(skillRef, request.body);
+      const result = await installProposal(project, body.source, body.name, skillContext());
+      if (!result.installed) throw new ServerActionError(409, result.reason ?? 'not installed');
+      await excludeSkills(project.root, result.excludes);
+      skillChanged(project.id);
+      return result;
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/projects/:id/skills/dismiss',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(skillRef, request.body);
+      const dismissed = await dismissProposal(project, body.source, body.name);
+      if (dismissed) skillChanged(project.id);
+      return { dismissed };
+    },
+  );
+
+  app.post<{ Params: { id: string; name: string } }>(
+    '/api/v1/projects/:id/skills/:name/check-update',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const checked = checkSkillUpdate(project, request.params.name, skillContext());
+      if (!checked.ok) throw new ServerActionError(409, checked.reason);
+      return checked.check;
+    },
+  );
+
+  app.post<{ Params: { id: string; name: string } }>(
+    '/api/v1/projects/:id/skills/:name/update',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const result = await updateSkill(project, request.params.name, skillContext());
+      if (!result.updated && result.reason !== 'up to date')
+        throw new ServerActionError(409, result.reason ?? 'not updated');
+      skillChanged(project.id);
+      return result;
+    },
+  );
+
+  app.post<{ Params: { id: string; name: string } }>(
+    '/api/v1/projects/:id/skills/:name/remove',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const result = await removeSkill(project, request.params.name, now());
+      if (result.removed.length === 0)
+        throw new ServerActionError(
+          409,
+          `${request.params.name} is not a skill installed from another source`,
+        );
+      skillChanged(project.id);
+      return result;
     },
   );
 
