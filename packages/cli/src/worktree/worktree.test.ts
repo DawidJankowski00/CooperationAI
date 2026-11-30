@@ -1,10 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseTaskFile } from '@cooperationai/core';
 import { testProject, type TestProject } from '../test-project.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 let p: TestProject;
 afterEach(() => p.remove());
@@ -176,7 +181,81 @@ describe('coop worktree', () => {
 
     const res = await p.coop('worktree', 'CA-07', '--branch', 'feat/progress-view');
     expect(res.code).toBe(0);
+    expect(res.out).toContain('Agent configs: none written (no agent tools detected)');
     expect(res.out).toContain('Skills: none installed (no agent tools detected)');
+  });
+
+  it('writes MCP configs in the worktree, excludes them cleanly, and coop mcp answers coop_board from the worktree (CA-29 DoD)', async () => {
+    const fakeBin = mkdtempSync(join(tmpdir(), 'coop-wt-mcp-bin-'));
+    let client: Client | null = null;
+    try {
+      mkdirSync(fakeBin, { recursive: true });
+      writeFileSync(join(fakeBin, process.platform === 'win32' ? 'claude.cmd' : 'claude'), '');
+      p = testProject({}, 'demo', { PATH: fakeBin, PATHEXT: '.EXE;.CMD' });
+      p.task('CA-07', { title: 'Progress view' });
+      expect((await p.coop('connect')).code).toBe(0);
+
+      const res = await p.coop('worktree', 'CA-07', '--branch', 'feat/progress-view');
+      expect(res.code).toBe(0);
+      expect(res.out).toContain('Agent configs:');
+      expect(res.out).toContain('+ .mcp.json');
+
+      const wtPath = join(p.root, '..', 'demo-wt', 'CA-07');
+      const mcpJson = JSON.parse(readFileSync(join(wtPath, '.mcp.json'), 'utf8')) as {
+        mcpServers: Record<string, unknown>;
+      };
+      expect(mcpJson.mcpServers['cooperationai']).toEqual({ command: 'coop', args: ['mcp'] });
+      expect(gitIn(wtPath, 'status', '--short').trim()).toBe('');
+
+      // Start real `coop mcp` with cwd = worktree and call `coop_board`.
+      const bin = join(here, '..', 'bin.ts');
+      const transport = new StdioClientTransport({
+        command: process.execPath,
+        args: ['--conditions=source', '--import', import.meta.resolve('tsx'), bin, 'mcp'],
+        cwd: wtPath,
+      });
+      client = new Client({ name: 'wt-test', version: '1.0.0' });
+      await client.connect(transport);
+      await client.callTool({ name: 'coop_hello', arguments: { tool: 'claude-code' } });
+      const boardRes = (await client.callTool({ name: 'coop_board', arguments: {} })) as {
+        isError?: boolean;
+        content: { text: string }[];
+      };
+      expect(boardRes.isError, boardRes.content[0]?.text).not.toBe(true);
+      expect(boardRes.content[0]?.text).toContain('CA-07');
+    } finally {
+      if (client) await client.close();
+      rmSync(fakeBin, { recursive: true, force: true });
+    }
+  });
+
+  it('merges into a versioned .mcp.json tracked by the branch without overwriting owner servers', async () => {
+    const fakeBin = mkdtempSync(join(tmpdir(), 'coop-wt-merge-mcp-bin-'));
+    try {
+      mkdirSync(fakeBin, { recursive: true });
+      writeFileSync(join(fakeBin, process.platform === 'win32' ? 'claude.cmd' : 'claude'), '');
+      p = testProject({}, 'demo', { PATH: fakeBin, PATHEXT: '.EXE;.CMD' });
+      p.write(
+        '.mcp.json',
+        JSON.stringify({ mcpServers: { mine: { command: 'my-mcp', args: [] } } }, null, 2) + '\n',
+      );
+      p.git('add', '.mcp.json');
+      p.git('commit', '-q', '-m', 'track .mcp.json');
+      p.task('CA-07', { title: 'Progress view' });
+
+      const res = await p.coop('worktree', 'CA-07', '--branch', 'feat/progress-view');
+      expect(res.code).toBe(0);
+      expect(res.out).toContain('~ .mcp.json (MCP entry added)');
+
+      const wtPath = join(p.root, '..', 'demo-wt', 'CA-07');
+      const mcpJson = JSON.parse(readFileSync(join(wtPath, '.mcp.json'), 'utf8')) as {
+        mcpServers: Record<string, unknown>;
+      };
+      expect(mcpJson.mcpServers['mine']).toEqual({ command: 'my-mcp', args: [] });
+      expect(mcpJson.mcpServers['cooperationai']).toEqual({ command: 'coop', args: ['mcp'] });
+    } finally {
+      rmSync(fakeBin, { recursive: true, force: true });
+    }
   });
 });
 
