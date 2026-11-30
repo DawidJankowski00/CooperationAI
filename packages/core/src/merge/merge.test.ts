@@ -332,4 +332,48 @@ describe('mergeTask (CA-20)', () => {
     if (!result.ok) return;
     expect(readFileSync(taskFile, 'utf8')).toContain(`merged: ${result.sha}`);
   });
+
+  it('never removes another task worktree checked out on a different branch', async () => {
+    const { tempRoot, repoDir, project } = createRepoFixture();
+    const otherWt = join(tempRoot, 'wt-other');
+    git(repoDir, ['worktree', 'add', '-b', 'feat/other', otherWt, 'main']);
+    writeFileSync(join(otherWt, 'unfinished.ts'), 'export const wip = true;\n', 'utf8');
+
+    // CA-02 is on feat/feature-two, but its worktree: points at another task's worktree (feat/other).
+    writeTask(project.tasksDir, 'CA-02', {
+      status: 'done',
+      branch: 'feat/feature-two',
+      worktree: otherWt,
+    });
+
+    const result = await mergeTask(project, 'CA-02');
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.worktreeRemoved).toBe(false);
+    expect(result.worktreeNote).toContain('refs/heads/feat/other');
+    expect(result.worktreeNote).toContain('refs/heads/feat/feature-two');
+    expect(existsSync(otherWt)).toBe(true);
+    expect(readFileSync(join(otherWt, 'unfinished.ts'), 'utf8')).toContain('wip = true');
+  });
+
+  it('leaves the task worktree untouched instead of forcing away uncommitted changes', async () => {
+    const { wtDir, project } = createRepoFixture();
+    writeFileSync(join(wtDir, 'scratch.ts'), 'uncommitted work\n', 'utf8');
+
+    writeTask(project.tasksDir, 'CA-02', {
+      status: 'done',
+      branch: 'feat/feature-two',
+      worktree: wtDir,
+    });
+
+    const result = await mergeTask(project, 'CA-02');
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.worktreeRemoved).toBe(false);
+    expect(result.worktreeNote).toContain('uncommitted changes');
+    expect(existsSync(wtDir)).toBe(true);
+    expect(readFileSync(join(wtDir, 'scratch.ts'), 'utf8')).toBe('uncommitted work\n');
+  });
 });

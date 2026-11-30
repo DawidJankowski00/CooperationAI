@@ -99,26 +99,38 @@ function normalizePathKey(p: string): string {
   return process.platform === 'win32' ? abs.toLowerCase() : abs;
 }
 
-/** Lists all worktree paths registered in git for `repoRoot` (from `git worktree list --porcelain`). */
-async function listRegisteredWorktrees(repoRoot: string): Promise<Set<string>> {
+/**
+ * Lists all worktree paths registered in git for `repoRoot` (from `git worktree list --porcelain`),
+ * mapped to their checked-out branch ref (e.g. `refs/heads/feat/x`), or `null` when detached.
+ */
+async function listRegisteredWorktrees(repoRoot: string): Promise<Map<string, string | null>> {
   const res = await runGit(repoRoot, ['worktree', 'list', '--porcelain']);
-  const set = new Set<string>();
-  if (!res.ok) return set;
+  const map = new Map<string, string | null>();
+  if (!res.ok) return map;
+  let currentPath: string | null = null;
   for (const line of res.stdout.split(/\r?\n/)) {
     if (line.startsWith('worktree ')) {
-      set.add(normalizePathKey(line.slice('worktree '.length).trim()));
+      currentPath = normalizePathKey(line.slice('worktree '.length).trim());
+      map.set(currentPath, null);
+    } else if (line.startsWith('branch ') && currentPath !== null) {
+      map.set(currentPath, line.slice('branch '.length).trim());
+    } else if (line.trim() === '') {
+      currentPath = null;
     }
   }
-  return set;
+  return map;
 }
 
 /**
  * Removes `wtPath` ONLY if `git worktree list --porcelain` lists it as a secondary worktree of
- * `repoRoot` (never the main checkout, and never an arbitrary folder on disk via `rmSync`).
+ * `repoRoot` checked out on `refs/heads/<branch>` (never the main checkout, never another task's
+ * worktree, and never an arbitrary folder on disk). Does not pass `--force`, so uncommitted
+ * changes in the worktree are preserved and reported instead of discarded.
  */
 async function removeRegisteredWorktree(
   repoRoot: string,
   wtPath: string,
+  branch: string,
 ): Promise<{ removed: boolean; note?: string }> {
   const rootKey = normalizePathKey(repoRoot);
   const wtKey = normalizePathKey(wtPath);
@@ -129,15 +141,23 @@ async function removeRegisteredWorktree(
   if (!registered.has(wtKey)) {
     return { removed: false, note: 'worktree left: not a worktree of this repository' };
   }
+  const expectedRef = `refs/heads/${branch}`;
+  const actualRef = registered.get(wtKey);
+  if (actualRef !== expectedRef) {
+    return {
+      removed: false,
+      note: `worktree left: checked out on ${actualRef ?? 'detached HEAD'}, not ${expectedRef}`,
+    };
+  }
   const absWt = resolve(wtPath);
-  const res = await runGit(repoRoot, ['worktree', 'remove', '--force', absWt]);
+  const res = await runGit(repoRoot, ['worktree', 'remove', absWt]);
   await runGit(repoRoot, ['worktree', 'prune']);
   if (res.ok || !existsSync(absWt)) {
     return { removed: true };
   }
   return {
     removed: false,
-    note: `worktree left: git worktree remove failed (${res.stderr || res.stdout || 'unknown error'})`,
+    note: `worktree left: has uncommitted changes or could not be removed (${res.stderr || res.stdout || 'unknown error'})`,
   };
 }
 
@@ -343,7 +363,7 @@ export async function mergeTask(
   let worktreeRemoved = false;
   let worktreeNote: string | undefined;
   if (task.worktree?.trim()) {
-    const removed = await removeRegisteredWorktree(project.root, task.worktree.trim());
+    const removed = await removeRegisteredWorktree(project.root, task.worktree.trim(), branch);
     worktreeRemoved = removed.removed;
     worktreeNote = removed.note;
   }
