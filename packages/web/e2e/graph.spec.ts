@@ -158,7 +158,7 @@ test.describe('the JustMakeAwsomeCv plan from a real server', () => {
       );
     } finally {
       await server.close();
-      rmSync(tempRoot, { recursive: true, force: true });
+      rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   });
 });

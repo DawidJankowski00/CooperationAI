@@ -7,7 +7,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { createServer as createNetServer, request as httpRequest } from 'node:http';
+import http, { createServer as createNetServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -1299,6 +1299,42 @@ describe('Skills (CA-17)', () => {
       expect((await post('/api/v1/projects/demo/skills/ts-style/remove', {})).status).toBe(409);
     } finally {
       await sources.close();
+    }
+  });
+});
+
+describe('Server shutdown with active connections (CA-38)', () => {
+  it('destroys active hijacked connections promptly during close()', async () => {
+    const server = createServer({ port: 0, registry: registryOpts(), webDistDir });
+    servers.push(server);
+    server.app.get('/api/v1/test-hang', (_req, reply) => {
+      reply.hijack();
+      reply.raw.writeHead(200, { 'content-type': 'text/plain' });
+      reply.raw.write('holding open');
+    });
+    const { port } = await server.start();
+
+    let hangingReq: http.ClientRequest | null = null;
+    await new Promise<void>((resolve, reject) => {
+      hangingReq = http.get({ host: '127.0.0.1', port, path: '/api/v1/test-hang' }, (res) => {
+        res.once('data', () => resolve());
+        res.resume();
+      });
+      hangingReq.on('error', () => undefined);
+      hangingReq.once('error', reject);
+    });
+
+    try {
+      const startedAt = Date.now();
+      await Promise.race([
+        server.close(),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('server.close() stalled past 1500ms')), 1500),
+        ),
+      ]);
+      expect(Date.now() - startedAt).toBeLessThan(1500);
+    } finally {
+      (hangingReq as http.ClientRequest | null)?.destroy();
     }
   });
 });

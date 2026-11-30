@@ -219,8 +219,9 @@ export function createServer(options: ServerOptions = {}): CoopServer {
     ...(options.runs ?? {}),
     ...(options.now && !options.runs?.now ? { now: options.now } : {}),
   });
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: false, forceCloseConnections: true });
   let boundPort: number | undefined;
+  let closed = false;
 
   // Security guards (main plan §12): loopback Host, loopback Origin, per-run token on mutations.
   app.addHook('onRequest', async (request, reply) => {
@@ -843,7 +844,6 @@ export function createServer(options: ServerOptions = {}): CoopServer {
   const ghEnv = options.ghEnv ?? process.env;
   const issueTimers: ReturnType<typeof setInterval>[] = [];
   const inFlightImports = new Set<Promise<void>>();
-  let closed = false;
 
   app.get<{ Params: { id: string }; Querystring: { label?: string } }>(
     '/api/v1/projects/:id/issues',

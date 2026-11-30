@@ -210,7 +210,7 @@ test.describe('Task page (live server)', () => {
       expect(readFileSync(taskFile, 'utf8')).toContain('reviewer_family: gemini');
     } finally {
       await server.close();
-      rmSync(tempRoot, { recursive: true, force: true });
+      rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   });
 
@@ -345,7 +345,7 @@ test.describe('Task page (live server)', () => {
       expect(readFileSync(taskFile, 'utf8')).toContain(`merged: ${sha}`);
     } finally {
       await server.close();
-      rmSync(tempRoot, { recursive: true, force: true });
+      rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   });
 

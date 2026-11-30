@@ -156,7 +156,7 @@ test.describe('Issues page (live server with fake gh on PATH)', () => {
       expect(firstFile).toContain('<!-- untrusted: GitHub issue #81');
     } finally {
       await server.close();
-      rmSync(tempRoot, { recursive: true, force: true });
+      rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   });
 });
