@@ -14,6 +14,7 @@ import { runStdioMcpServer } from '@cooperationai/mcp';
 import { ownerActor, resolveAgent } from './actors.js';
 import { boardRows, formatBrief, formatTable, mine } from './board.js';
 import { connectProject, formatReport } from './connect/connect.js';
+import { formatSetupReport, setupMachine } from './setup/index.js';
 import { createTaskWorktree, formatWorktreeReport } from './worktree/worktree.js';
 import { CliError, EXIT, type ExitCode, type Io } from './io.js';
 import { writeProgress } from './progress.js';
@@ -30,6 +31,7 @@ export const HELP = `coop — CooperationAI from the command line
 Usage: coop <command> [options]
 
 Owner
+  setup [--mcp] [--remove]        install global coop-connect skill per detected tool (--remove undoes)
   connect [folder | git URL]      connect a project: .coop/, git exclude, registry, stack, agent configs
           [--into <folder>]         where to clone a URL (required for a URL)
           [--init-git]              run git init in a folder that is not a repository
@@ -88,6 +90,8 @@ const OPTIONS = {
   'init-git': { type: 'boolean' },
   prefix: { type: 'string' },
   hook: { type: 'boolean' },
+  mcp: { type: 'boolean' },
+  remove: { type: 'boolean' },
   branch: { type: 'string' },
   base: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
@@ -117,6 +121,15 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
     }
     const print = (data: unknown, text: string) =>
       io.stdout(json ? `${JSON.stringify(data, null, 2)}\n` : text);
+    if (command === 'setup') {
+      const report = await setupMachine({
+        env: io.env,
+        ...(values.mcp ? { mcp: true } : {}),
+        ...(values.remove ? { remove: true } : {}),
+      });
+      print(report, formatSetupReport(report));
+      return EXIT.ok;
+    }
     if (command === 'connect') {
       const report = await connectProject({
         cwd: io.cwd,
