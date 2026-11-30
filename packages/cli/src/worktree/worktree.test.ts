@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
+import { isOurRulesCopy, renderRulesCopy } from '@cooperationai/adapters';
 import { mergeTask, openProject, parseTaskFile } from '@cooperationai/core';
 import { testProject, type TestProject } from '../test-project.js';
 
@@ -284,8 +285,8 @@ describe('coop worktree', () => {
 
   it('leaves a git-tracked Antigravity rules copy untouched and reports it (CA-34)', async () => {
     p = testProject({}, 'demo', { PATH: '' });
-    const trackedCopy =
-      '---\ntrigger: always_on\n---\n\n# CooperationAI rules\n\nFollow `.coop/AGENTS.md`.\n';
+    const trackedCopy = renderRulesCopy('.coop/AGENTS.md');
+    expect(isOurRulesCopy(trackedCopy)).toBe(true);
     p.write('.agents/rules/coop.md', trackedCopy);
     p.git('add', '.agents/rules/coop.md');
     p.git('commit', '-q', '-m', 'track .agents/rules/coop.md');
