@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { adapterById, adapterSupportsHeadless } from '@cooperationai/adapters';
+import { adapterById, headlessStatus } from '@cooperationai/adapters';
 import { withFileLock, writeFileAtomic } from '@cooperationai/core';
 import type { ProjectStore, ServerProject } from '../project-store.js';
 import type { RunManager } from '../runs/index.js';
@@ -65,9 +65,11 @@ export function autoDispatchPool(agents: readonly string[]): {
   const skipped: { agentId: string; reason: string }[] = [];
   for (const raw of agents) {
     const agentId = raw.trim().toLowerCase();
-    // The RunManager refuses anything else too (and, with CA-40, unconfirmed commands).
-    if (!adapterSupportsHeadless(agentId)) {
-      skipped.push({ agentId, reason: 'it has no headless CLI command' });
+    // Only agents whose headless command the docs confirm (CA-40); the RunManager refuses the
+    // others too, so they are listed here instead of failing on every round.
+    const status = headlessStatus(agentId);
+    if (!status.startable) {
+      skipped.push({ agentId, reason: status.reason });
       continue;
     }
     pool.push({ agentId, family: adapterById(agentId)?.defaultFamily ?? 'other' });

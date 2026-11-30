@@ -91,4 +91,12 @@ A ready task whose run had started still says `todo` in its file, so the overlap
 ### Local checks
 `pnpm check` in the worktree: exit 0. lint ✔, format ✔, typecheck ✔, vitest 42 files / 989 tests ✔, build ✔, Playwright 36/36 in 20.3 s.
 
+### After review round 1 (author, at the owner's request)
+
+Commits `bcefb1f` (merge of `main` with CA-40 and CA-32) and the next one, after Gemini's round 1 (`done`, on `4818842`):
+- Merge conflicts in `packages/web/src/api/contract.ts` and `packages/web/src/app/styles.css` resolved by keeping both sides; only CA-31's additions differ from `main`.
+- The reviewer's note applied: `autoDispatchPool` uses `headlessStatus` (CA-40). Unconfirmed agents (`antigravity`, `opencode`) are listed in `skippedAgents` with the docs reason instead of failing at `startRun` on every round.
+- New `pool.test.ts`: claude-code → claude and codex → gpt kept; antigravity, opencode and an unknown id skipped with their reasons. Sabotage `if (!status.startable)` → `if (false)` → the test fails; restored, `cmp` identical.
+- `pnpm check`: exit 0. vitest 44 files / 1024 tests, Playwright 39/39 in 23.3 s.
+
 <!-- Review rounds are appended below by the reviewer: "## Review round N (agent, family)" -->
