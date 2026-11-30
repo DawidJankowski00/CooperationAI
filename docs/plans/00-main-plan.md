@@ -387,11 +387,17 @@ graph LR
 An answer goes in an indented `Answer: …` line under the question; tasks list the questions they wait for in `blocked_by`.
 
 1. **Q1 — default trusted skill sources.** Recommendation: CooperationAI's own skills, `anthropics/skills`, `openai/skills`, `vercel-labs/agent-skills`; everything else (including other entries on skills.sh) only proposed.
+   Answer: as recommended — trusted (installed automatically, pinned to a commit): CooperationAI's own skills, `anthropics/skills`, `openai/skills`, `vercel-labs/agent-skills`; every other source only proposed on the Skills page. (Owner, 2026-11-30.)
 2. **Q2 — how CooperationAI is installed while the repository is private.** Recommendation: from the local clone (`pnpm build && pnpm link --global`), and `npx -y github:DawidJankowski00/CooperationAI` once it is public; publishing to npm as `cooperationai` only after M5.
+   Answer: the repository becomes public with the MVP release (CA-22); from then on it installs with `npx -y github:DawidJankowski00/CooperationAI`. Making it public is the owner's step. (Owner, 2026-11-30.)
 3. **Q3 — GitHub Actions on this repository.** Recommendation: one workflow running lint, typecheck, test and build on pull requests (the private-repo free minutes are enough).
+   Answer: as recommended. (Owner, 2026-11-30.)
 4. **Q4 — managed block in tracked instruction files.** When `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` already exist in git, the appended block shows as a change. Recommendation: append it and say so in the report; the owner commits or reverts it.
+   Answer: as recommended. (Owner, 2026-11-30.)
 5. **Q5 — default port.** Recommendation: `4747`, next free one if taken.
+   Answer: as recommended. (Owner, 2026-11-30.)
 6. **Q6 — permissions of agents started in phase 2.** Recommendation: no auto-approve flags by default; the owner chooses per agent on the Settings page.
+   Answer: as recommended — no auto-approve flags by default; the owner chooses per agent on the Settings page. (Owner, 2026-11-30.)
 
 ## 17. Risks
 
