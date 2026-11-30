@@ -1338,3 +1338,100 @@ describe('Server shutdown with active connections (CA-38)', () => {
     }
   });
 });
+
+describe('Run history endpoint (CA-32)', () => {
+  it('returns runs with durations and tokens, totals per agent and per task, and review rounds', async () => {
+    makeTask('CA-02', { round: '2', depends_on: '[CA-01]' });
+    const runRecord = (id: string, fields: Record<string, unknown>) =>
+      JSON.stringify({
+        id,
+        projectId: 'demo',
+        taskId: 'CA-02',
+        agentId: 'claude-code',
+        family: 'claude',
+        role: 'author',
+        command: 'claude',
+        args: ['-p'],
+        cwd: projectDir,
+        pid: null,
+        status: 'succeeded',
+        exitCode: 0,
+        logFile: `.coop/runs/${id}.log`,
+        ...fields,
+      });
+    write(
+      projectDir,
+      '.coop/runs/ca-02-a.json',
+      runRecord('ca-02-a', {
+        startedAt: '2026-11-29T10:00:00.000Z',
+        finishedAt: '2026-11-29T10:02:00.000Z',
+      }),
+    );
+    write(
+      projectDir,
+      '.coop/runs/ca-02-a.log',
+      'hello\n{"type":"result","usage":{"input_tokens":1000,"output_tokens":50}}\n',
+    );
+    write(
+      projectDir,
+      '.coop/runs/ca-02-b.json',
+      runRecord('ca-02-b', {
+        agentId: 'codex',
+        family: 'gpt',
+        role: 'reviewer',
+        status: 'failed',
+        exitCode: 2,
+        startedAt: '2026-11-29T11:00:00.000Z',
+        finishedAt: '2026-11-29T11:00:40.000Z',
+      }),
+    );
+    // A record whose id points outside .coop/runs is left out, and its "log" is never read.
+    write(
+      tempRoot,
+      'outside.log',
+      '{"type":"result","usage":{"input_tokens":7,"output_tokens":7}}',
+    );
+    write(
+      projectDir,
+      '.coop/runs/evil.json',
+      runRecord('../../outside', {
+        startedAt: '2026-11-29T09:00:00.000Z',
+        finishedAt: '2026-11-29T09:00:01.000Z',
+      }),
+    );
+
+    // A record without startedAt (hand-edited or cut off) is skipped instead of failing the list.
+    write(
+      projectDir,
+      '.coop/runs/broken.json',
+      JSON.stringify({ id: 'broken', taskId: 'CA-02', agentId: 'claude-code', status: 'failed' }),
+    );
+
+    const { port } = await startTestServer();
+    const listed = await fetch(`http://127.0.0.1:${port}/api/v1/projects/demo/runs`);
+    expect(listed.status).toBe(200);
+    expect(
+      ((await listed.json()) as { runs: { id: string }[] }).runs.map((r) => r.id),
+    ).not.toContain('broken');
+    const res = await fetch(`http://127.0.0.1:${port}/api/v1/projects/demo/runs/history`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      runs: { id: string; durationMs: number; tokens: unknown }[];
+      byAgent: { agentId: string; runs: number; totalDurationMs: number; tokens: unknown }[];
+      byTask: { taskId: string; reviewRounds: number; runs: number; failed: number }[];
+    };
+    expect(body.runs.map((r) => [r.id, r.durationMs, r.tokens])).toEqual([
+      ['ca-02-b', 40_000, null],
+      ['ca-02-a', 120_000, { input: 1000, output: 50 }],
+    ]);
+    expect(body.byAgent.map((a) => [a.agentId, a.runs, a.totalDurationMs, a.tokens])).toEqual([
+      ['claude-code', 1, 120_000, { input: 1000, output: 50 }],
+      ['codex', 1, 40_000, null],
+    ]);
+    expect(body.byTask).toHaveLength(1);
+    expect(body.byTask[0]).toMatchObject({ taskId: 'CA-02', reviewRounds: 2, runs: 2, failed: 1 });
+
+    const unknown = await fetch(`http://127.0.0.1:${port}/api/v1/projects/nope/runs/history`);
+    expect(unknown.status).toBe(404);
+  });
+});

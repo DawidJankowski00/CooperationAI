@@ -484,6 +484,22 @@ export function createServer(options: ServerOptions = {}): CoopServer {
     },
   );
 
+  // Run history and metrics per agent and per task (CA-32).
+  app.get<{ Params: { id: string } }>(
+    '/api/v1/projects/:id/runs/history',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const state = store.loadState(project);
+      const tasks = state.tasks.map((t) => ({
+        id: t.task.id,
+        title: t.task.title,
+        round: t.task.round,
+      }));
+      return runs.history(project, tasks, now());
+    },
+  );
+
   app.get<{ Params: { id: string; runId: string } }>(
     '/api/v1/projects/:id/runs/:runId/log',
     async (request, reply) => {

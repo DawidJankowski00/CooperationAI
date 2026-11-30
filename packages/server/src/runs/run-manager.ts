@@ -22,6 +22,7 @@ import {
   type PromptLanguage,
   type Role,
 } from '@cooperationai/core';
+import { buildRunHistory, type HistoryTask, type RunHistory } from './history.js';
 import { ServerActionError, type ServerProject } from '../project-store.js';
 import type { LiveEventHub } from '../watcher.js';
 import { killProcessTree } from './process-tree.js';
@@ -154,7 +155,15 @@ export class RunManager {
         if (!name.endsWith('.json')) continue;
         try {
           const parsed = JSON.parse(readFileSync(join(dir, name), 'utf8')) as RunRecord;
-          if (parsed && typeof parsed.id === 'string') byId.set(parsed.id, parsed);
+          // A record without the fields the lists sort and group by is skipped (CA-32).
+          if (
+            parsed &&
+            typeof parsed.id === 'string' &&
+            typeof parsed.startedAt === 'string' &&
+            typeof parsed.taskId === 'string' &&
+            typeof parsed.agentId === 'string'
+          )
+            byId.set(parsed.id, parsed);
         } catch {
           // Ignore malformed metadata files.
         }
@@ -169,6 +178,24 @@ export class RunManager {
     return [...byId.values()]
       .filter((r) => !wantedTask || r.taskId === wantedTask)
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  }
+
+  /**
+   * Run history and metrics per agent and per task (CA-32). A record whose id is not a plain run id
+   * is left out, so a run's log is read only from `.coop/runs/<id>.log`.
+   */
+  history(project: ServerProject, tasks: readonly HistoryTask[], now: Date): RunHistory {
+    const records = this.listRuns(project).filter((r) => /^[a-z0-9-]+$/i.test(r.id));
+    const dir = runsDir(project.root);
+    return buildRunHistory(
+      records,
+      tasks,
+      (record) => {
+        const logPath = join(dir, `${record.id}.log`);
+        return existsSync(logPath) ? readFileSync(logPath, 'utf8') : '';
+      },
+      now,
+    );
   }
 
   /** Reads the live or completed log output of a run. */

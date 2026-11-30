@@ -252,6 +252,35 @@ export interface RunsConfig {
   permissionFlags: Record<string, string[]>;
 }
 
+/** Tokens a run reported (only from the tools' documented JSON output; CA-32). */
+export interface RunTokens {
+  input: number;
+  output: number;
+}
+
+export interface RunHistoryEntry extends RunRecord {
+  durationMs: number | null;
+  tokens: RunTokens | null;
+}
+
+export interface RunTotals {
+  runs: number;
+  succeeded: number;
+  failed: number;
+  stopped: number;
+  running: number;
+  totalDurationMs: number;
+  averageDurationMs: number | null;
+  tokens: RunTokens | null;
+}
+
+/** Run history with totals per agent and per task (`GET /projects/:id/runs/history`, CA-32). */
+export interface RunHistory {
+  runs: RunHistoryEntry[];
+  byAgent: (RunTotals & { agentId: string })[];
+  byTask: (RunTotals & { taskId: string; title: string | null; reviewRounds: number | null })[];
+}
+
 export interface RunsSnapshot {
   runs: RunRecord[];
   config: RunsConfig;
@@ -360,6 +389,8 @@ export interface ApiClient {
   ): Promise<AgentTaskApprovalSettings>;
   /** Lists recorded CLI runs and runs settings for a project (optionally filtered by task). */
   getRuns(projectId: string, taskId?: string): Promise<RunsSnapshot | null>;
+  /** Run history and metrics (CA-32); null for an unknown project. */
+  getRunHistory(projectId: string): Promise<RunHistory | null>;
   /** Reads the live or completed output log of a CLI run. */
   getRunLog(projectId: string, runId: string): Promise<RunLogResponse | null>;
   /** Starts a headless CLI agent run for a task. */

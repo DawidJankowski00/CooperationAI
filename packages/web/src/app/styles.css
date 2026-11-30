@@ -898,3 +898,32 @@ code {
 .skill-update {
   margin-top: 12px;
 }
+
+/* Run history (CA-32) */
+.table-scroll {
+  overflow-x: auto;
+}
+
+.runs-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 20px;
+  font-size: 0.9rem;
+}
+
+.runs-table th,
+.runs-table td {
+  text-align: left;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.runs-table thead th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.runs-table tbody th {
+  font-weight: 500;
+}
