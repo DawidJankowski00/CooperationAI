@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -174,6 +175,139 @@ test.describe('Task page (live server)', () => {
       await page.getByRole('button', { name: 'Reserve reviewer' }).click();
       await expect(page.getByText('Reviewer family updated.')).toBeVisible();
       expect(readFileSync(taskFile, 'utf8')).toContain('reviewer_family: gemini');
+    } finally {
+      await server.close();
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('blocks merge with check output when a check fails, then merges with one click when checks pass (CA-20 DoD)', async ({
+    page,
+  }) => {
+    const tempRoot = mkdtempSync(join(tmpdir(), 'coop-merge-e2e-'));
+    const projectDir = join(tempRoot, 'demo-repo');
+    const wtDir = join(tempRoot, 'wt-CA-02');
+    const configDir = join(tempRoot, 'config');
+    mkdirSync(join(projectDir, '.coop', 'tasks'), { recursive: true });
+
+    const git = (cwd: string, args: string[]) =>
+      execFileSync('git', args, {
+        cwd,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim();
+
+    git(projectDir, ['init', '-b', 'main']);
+    git(projectDir, ['config', 'user.email', 'test@example.com']);
+    git(projectDir, ['config', 'user.name', 'Test User']);
+    writeFileSync(join(projectDir, '.git', 'info', 'exclude'), '/.coop/\n', 'utf8');
+    writeFileSync(join(projectDir, 'README.md'), '# Demo\n', 'utf8');
+    git(projectDir, ['add', 'README.md']);
+    git(projectDir, ['commit', '-m', 'init']);
+
+    git(projectDir, ['worktree', 'add', '-b', 'feat/e2e-merge', wtDir, 'main']);
+    writeFileSync(join(wtDir, 'shipped.txt'), 'shipped\n', 'utf8');
+    git(wtDir, ['add', 'shipped.txt']);
+    git(wtDir, ['commit', '-m', 'feat: add shipped.txt']);
+
+    const configPath = join(projectDir, '.coop', 'config.json');
+    writeFileSync(
+      configPath,
+      JSON.stringify(
+        {
+          prefix: 'CA',
+          areas: ['Core'],
+          checks: ['node -e "console.error(\'E2E_CHECK_BOOM\'); process.exit(1)"'],
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    );
+    const taskFile = join(projectDir, '.coop', 'tasks', 'CA-02-merge-demo.md');
+    writeFileSync(
+      taskFile,
+      [
+        '---',
+        'id: CA-02',
+        'title: Ready to merge task',
+        'area: Core',
+        'kind: task',
+        'parent:',
+        'origin: owner',
+        'status: done',
+        'assignee:',
+        'author: claude-code',
+        'author_family: claude',
+        'reviewer: antigravity',
+        'reviewer_family: gemini',
+        'depends_on: []',
+        'blocked_by: []',
+        'files: [shipped.txt]',
+        'estimate: 0.5d',
+        'branch: feat/e2e-merge',
+        `worktree: ${wtDir}`,
+        'round: 0',
+        'merged:',
+        'issue:',
+        'blocked_reason:',
+        '---',
+        '',
+        '# CA-02 — Ready to merge task',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const registryOpts = {
+      homeDir: join(tempRoot, 'fake-home'),
+      env: {
+        [COOP_CONFIG_DIR_ENV]: configDir,
+        APPDATA: join(tempRoot, 'fake-appdata'),
+        XDG_CONFIG_HOME: join(tempRoot, 'fake-xdg'),
+      },
+    };
+    await registerProject({ id: 'demo', name: 'Demo', path: projectDir }, registryOpts);
+
+    const server = createServer({
+      port: 0,
+      registry: registryOpts,
+      webDistDir: webDistLiveDir,
+      now: () => new Date('2026-11-30T10:00:00Z'),
+    });
+
+    try {
+      const { url } = await server.start();
+      await page.goto(`${url}/p/demo/tasks/CA-02`);
+      await expect(
+        page.getByRole('heading', { level: 1, name: /CA-02 Ready to merge task/ }),
+      ).toBeVisible();
+
+      // Failing check blocks merge and shows clear check output; nothing merged.
+      await page.getByRole('button', { name: 'Merge' }).click();
+      await expect(page.getByRole('alert')).toContainText('Nothing was merged');
+      await expect(page.getByRole('region', { name: 'Check output' })).toContainText(
+        'E2E_CHECK_BOOM',
+      );
+      expect(existsSync(join(projectDir, 'shipped.txt'))).toBe(false);
+      expect(existsSync(wtDir)).toBe(true);
+
+      // Passing check allows one-click merge, writes merged sha, and removes worktree.
+      writeFileSync(
+        configPath,
+        JSON.stringify(
+          { prefix: 'CA', areas: ['Core'], checks: ['node -e "process.exit(0)"'] },
+          null,
+          2,
+        ),
+        'utf8',
+      );
+      await page.getByRole('button', { name: 'Merge' }).click();
+      await expect(page.getByRole('status')).toContainText('Merged as');
+      expect(existsSync(join(projectDir, 'shipped.txt'))).toBe(true);
+      expect(existsSync(wtDir)).toBe(false);
+      const sha = git(projectDir, ['rev-parse', '--short', 'HEAD']);
+      expect(readFileSync(taskFile, 'utf8')).toContain(`merged: ${sha}`);
     } finally {
       await server.close();
       rmSync(tempRoot, { recursive: true, force: true });

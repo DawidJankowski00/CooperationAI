@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { rolePrompt, type Role, type TaskStatus } from '@cooperationai/core/browser';
-import type { TaskDetailSnapshot } from '../api/contract.js';
+import { ApiError, type TaskDetailSnapshot } from '../api/contract.js';
 import { useApi, useLoad } from '../api/use-api.js';
 import { NotFound } from '../app/common.js';
 import { useI18n } from '../i18n/i18n.js';
@@ -15,8 +15,10 @@ export function TaskPage() {
   const { projectId = '', taskId = '' } = useParams();
   const [revision, setRevision] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [mergeOutput, setMergeOutput] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [merging, setMerging] = useState(false);
 
   const [assigneeInput, setAssigneeInput] = useState('');
   const [reviewerFamilyInput, setReviewerFamilyInput] = useState('');
@@ -71,6 +73,7 @@ export function TaskPage() {
   const runAction = async (fn: () => Promise<void>, okMessage: string) => {
     setBusy(true);
     setActionError(null);
+    setMergeOutput(null);
     setStatusMessage(null);
     try {
       await fn();
@@ -78,7 +81,27 @@ export function TaskPage() {
       setRevision((r) => r + 1);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : String(error));
+      if (error instanceof ApiError && error.output) setMergeOutput(error.output);
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const onMerge = async () => {
+    setBusy(true);
+    setMerging(true);
+    setActionError(null);
+    setMergeOutput(null);
+    setStatusMessage(null);
+    try {
+      const res = await api.mergeTask(projectId, task.id);
+      setStatusMessage(t('task.merged', { sha: res.sha }));
+      setRevision((r) => r + 1);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+      if (error instanceof ApiError && error.output) setMergeOutput(error.output);
+    } finally {
+      setMerging(false);
       setBusy(false);
     }
   };
@@ -147,6 +170,7 @@ export function TaskPage() {
   };
 
   const canAccept = task.status === 'proposed';
+  const canMerge = task.status === 'done' && !task.merged;
   const canAssign = task.status === 'todo' && !task.merged;
   const canReserveReviewer =
     (task.status === 'in_progress' || task.status === 'review' || task.status === 'repair') &&
@@ -191,6 +215,15 @@ export function TaskPage() {
         <p className="task-error-msg" role="alert">
           {actionError}
         </p>
+      )}
+      {mergeOutput && (
+        <section
+          className="merge-output-box"
+          role="region"
+          aria-label={t('task.mergeOutputHeading')}
+        >
+          <pre className="md-code">{mergeOutput}</pre>
+        </section>
       )}
 
       <section aria-labelledby="task-meta-heading">
@@ -239,6 +272,14 @@ export function TaskPage() {
           <dd>{task.worktree ? <code>{task.worktree}</code> : t('task.none')}</dd>
           <dt>{t('task.field.round')}</dt>
           <dd>{String(task.round)}</dd>
+          {task.merged && (
+            <>
+              <dt>{t('task.field.merged')}</dt>
+              <dd>
+                <code>{task.merged}</code>
+              </dd>
+            </>
+          )}
           {task.blocked_reason && (
             <>
               <dt>{t('task.field.blockedReason')}</dt>
@@ -260,6 +301,12 @@ export function TaskPage() {
               }
             >
               {t('task.action.accept')}
+            </button>
+          )}
+
+          {canMerge && (
+            <button type="button" disabled={busy} onClick={() => void onMerge()}>
+              {merging ? t('task.action.merging') : t('task.action.merge')}
             </button>
           )}
 

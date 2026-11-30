@@ -827,6 +827,47 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
       if (patch.body !== undefined) store.bodies.set(task.id, patch.body);
       return Promise.resolve();
     },
+    mergeTask: (projectId, taskId) => {
+      const { store, task } = findTask(projectId, taskId);
+      if (task.merged) {
+        return Promise.reject(new ApiError(`${task.id} is already merged (${task.merged}).`, 409));
+      }
+      if (task.status !== 'done') {
+        return Promise.reject(
+          new ApiError(`Only done tasks can be merged; ${task.id} is ${task.status}.`, 409),
+        );
+      }
+      const unmergedDeps = task.depends_on.filter((depId) => {
+        const dep = store.tasks.find((t) => t.id === depId);
+        return dep !== undefined && !dep.merged;
+      });
+      if (unmergedDeps.length > 0) {
+        return Promise.reject(
+          new ApiError(
+            `Cannot merge ${task.id} until dependencies are merged: ${unmergedDeps.join(', ')}.`,
+            409,
+          ),
+        );
+      }
+      const sha = 'm3rg3d1';
+      task.merged = sha;
+      task.state = 'merged';
+      store.events.get(task.id)?.push({
+        at: new Date().toISOString(),
+        type: 'merge',
+        actor: 'owner',
+        task_id: task.id,
+        from: task.status,
+        to: task.status,
+        note: sha,
+      });
+      return Promise.resolve({
+        id: task.id,
+        sha,
+        branch: task.branch ?? `feat/${task.id.toLowerCase()}`,
+        worktreeRemoved: true,
+      });
+    },
     getIssues: (projectId, label) => {
       const project = projects.find((p) => p.id === projectId);
       if (!project) return Promise.resolve(null);

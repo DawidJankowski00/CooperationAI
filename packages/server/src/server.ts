@@ -9,6 +9,7 @@ import {
   findTaskForIssue,
   importGitHubIssues,
   listGitHubIssues,
+  mergeTask,
   scopeChecklist,
   toolOf,
   type Actor,
@@ -592,6 +593,31 @@ export function createServer(options: ServerOptions = {}): CoopServer {
         { kind: 'owner' },
         now(),
       );
+      hub.emit(project.id, 'task_changed', {
+        projectId: project.id,
+        taskId: result.id,
+        at: now().toISOString(),
+      });
+      return result;
+    },
+  );
+
+  app.post<{ Params: { id: string; taskId: string } }>(
+    '/api/v1/projects/:id/tasks/:taskId/merge',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const result = await mergeTask(project, request.params.taskId, { now: now() });
+      if (!result.ok) {
+        const status = result.kind === 'not_found' ? 404 : 409;
+        return reply.code(status).send({
+          error: result.message,
+          kind: result.kind,
+          ...(result.failedCheck ? { failedCheck: result.failedCheck } : {}),
+          ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
+          ...(result.output ? { output: result.output } : {}),
+        });
+      }
       hub.emit(project.id, 'task_changed', {
         projectId: project.id,
         taskId: result.id,
