@@ -158,7 +158,10 @@ function toProposal(skill: RepoSkill, installs: number, reason: string): SkillPr
     installs,
     reason,
     preview: (skill.files.get('SKILL.md') ?? '').split(/\r?\n/).slice(0, PREVIEW_LINES).join('\n'),
-    files: [...skill.files.keys()],
+    files: [
+      ...skill.files.keys(),
+      ...(skill.skippedLinks ?? []).map((link) => `${link} (link, not installed)`),
+    ],
     hasScripts: skill.hasScripts,
   };
 }
@@ -352,7 +355,7 @@ export async function searchSkills(
   return report;
 }
 
-/** The owner's click on a proposal: fetched again at its pinned commit's repository head and installed. */
+/** The owner's click on a proposal: fetches the exact previewed commit and installs it. */
 export async function installProposal(
   project: Project,
   source: string,
@@ -367,7 +370,11 @@ export async function installProposal(
 }> {
   if (!SOURCE_RE.test(source) || !SKILL_NAME_RE.test(name))
     return { installed: false, paths: [], excludes: [], reason: 'not a valid source or name' };
-  const fetched = fetchRepoSkills(source, context);
+  const proposal = readProposals(project.root).find((p) => p.name === name && p.source === source);
+  const fetched = fetchRepoSkills(source, {
+    ...context,
+    ...(proposal?.commit ? { commit: proposal.commit } : {}),
+  });
   if (!fetched.ok) return { installed: false, paths: [], excludes: [], reason: fetched.reason };
   const skill = fetched.skills.find((s) => s.name === name);
   if (!skill)

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { z } from 'zod';
@@ -9,6 +9,7 @@ import { readSkillFiles, skillFrontMatter } from './files.js';
 export const SOURCE_RE = /^[A-Za-z0-9][\w.-]{0,99}\/[A-Za-z0-9][\w.-]{0,99}$/;
 /** A skill (folder) name. */
 export const SKILL_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+const COMMIT_SHA_RE = /^[0-9a-f]{7,40}$/i;
 
 export interface SkillSourceOptions {
   /** Base URL of the skills directory (default `https://skills.sh`, or `SKILLS_API_URL`). */
@@ -85,6 +86,8 @@ export interface RepoSkill {
   path: string;
   description: string;
   files: Map<string, string>;
+  /** Relative paths of symbolic links skipped when reading this skill folder (never installed). */
+  skippedLinks?: string[];
   hasScripts: boolean;
 }
 
@@ -95,11 +98,20 @@ export function skillHasScripts(files: ReadonlyMap<string, string>): boolean {
   return [...files.keys()].some((f) => f.startsWith('scripts/') || SCRIPT_FILE.test(f));
 }
 
-/** The folders holding a `SKILL.md` up to three levels deep (`skills/<name>`, `skills/.curated/<name>`). */
+/** The folders holding a regular `SKILL.md` up to three levels deep, never following symlinks. */
 function skillFolders(root: string): string[] {
   const found: string[] = [];
+  const hasRegularSkillMd = (dir: string): boolean => {
+    const file = join(dir, 'SKILL.md');
+    if (!existsSync(file)) return false;
+    try {
+      return lstatSync(file).isFile();
+    } catch {
+      return false;
+    }
+  };
   const walk = (dir: string, depth: number) => {
-    if (existsSync(join(dir, 'SKILL.md')) && dir !== root) {
+    if (dir !== root && hasRegularSkillMd(dir)) {
       found.push(dir);
       return;
     }
@@ -114,7 +126,7 @@ function skillFolders(root: string): string[] {
       if (name === '.git' || name === 'node_modules') continue;
       const path = join(dir, name);
       try {
-        if (statSync(path).isDirectory()) walk(path, depth + 1);
+        if (lstatSync(path).isDirectory()) walk(path, depth + 1);
       } catch {
         // unreadable entry: skip
       }
@@ -125,48 +137,98 @@ function skillFolders(root: string): string[] {
 }
 
 /**
- * Fetches a source repository at its newest commit (`git clone --depth 1`, no hooks run, nothing
- * executed) and lists its skills. The clone is removed again; the skills carry their files.
+ * Fetches a source repository at its newest commit — or at a specific pinned `commit` when given —
+ * with hooks disabled and nothing executed, and lists its skills. Symbolic links are never
+ * followed. The clone is removed again; the skills carry their regular files.
  */
 export function fetchRepoSkills(
   source: string,
-  options: SkillSourceOptions = {},
+  options: SkillSourceOptions & { commit?: string } = {},
 ): { ok: true; commit: string; skills: RepoSkill[] } | { ok: false; reason: string } {
   if (!SOURCE_RE.test(source)) return { ok: false, reason: `"${source}" is not owner/repo` };
+  const wantedCommit = options.commit?.trim();
+  if (wantedCommit !== undefined && !COMMIT_SHA_RE.test(wantedCommit)) {
+    return { ok: false, reason: `"${options.commit}" is not a valid commit sha` };
+  }
   const gitBase = (
     (options.env ?? process.env)['COOP_SKILLS_GIT_BASE'] ?? 'https://github.com'
   ).replace(/\/+$/, '');
   const url = options.repoUrl ? options.repoUrl(source) : `${gitBase}/${source}.git`;
   const dir = mkdtempSync(join(tmpdir(), 'coop-skill-src-'));
-  const git = (...args: string[]) =>
+  const git = (cwd: string, ...args: string[]) =>
     execFileSync('git', args, {
-      cwd: dir,
+      cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
       timeout: 120_000,
     }).trim();
   try {
-    // Hooks never run on clone, and the template folder is empty: nothing from the repository runs.
-    git(
-      '-c',
-      'core.hooksPath=/dev/null',
-      'clone',
-      '--quiet',
-      '--depth',
-      '1',
-      '--template=',
-      '--',
-      url,
-      'repo',
-    );
     const repo = join(dir, 'repo');
-    const commit = execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: repo,
-      encoding: 'utf8',
-    }).trim();
+    if (wantedCommit) {
+      // Try shallow fetch of the exact commit first; fall back to full clone + checkout when the
+      // remote (e.g. a local file:// repository) refuses shallow fetch by raw SHA.
+      let checkedOut = false;
+      try {
+        git(dir, 'init', '--quiet', '--template=', 'repo');
+        git(repo, 'remote', 'add', 'origin', '--', url);
+        git(
+          repo,
+          '-c',
+          'core.hooksPath=/dev/null',
+          'fetch',
+          '--quiet',
+          '--depth',
+          '1',
+          'origin',
+          wantedCommit,
+        );
+        git(repo, '-c', 'core.hooksPath=/dev/null', 'checkout', '--quiet', 'FETCH_HEAD');
+        checkedOut = true;
+      } catch {
+        rmSync(repo, { recursive: true, force: true });
+      }
+      if (!checkedOut) {
+        git(
+          dir,
+          '-c',
+          'core.hooksPath=/dev/null',
+          'clone',
+          '--quiet',
+          '--template=',
+          '--',
+          url,
+          'repo',
+        );
+        try {
+          git(repo, '-c', 'core.hooksPath=/dev/null', 'checkout', '--quiet', wantedCommit);
+        } catch {
+          return {
+            ok: false,
+            reason: `commit ${wantedCommit} is no longer available in ${source}`,
+          };
+        }
+      }
+    } else {
+      // Hooks never run on clone, and the template folder is empty: nothing from the repository runs.
+      git(
+        dir,
+        '-c',
+        'core.hooksPath=/dev/null',
+        'clone',
+        '--quiet',
+        '--depth',
+        '1',
+        '--template=',
+        '--',
+        url,
+        'repo',
+      );
+    }
+    const commit = git(repo, 'rev-parse', 'HEAD');
     const skills = skillFolders(repo).map((folder) => {
-      const files = readSkillFiles(folder);
+      const skippedLinks: string[] = [];
+      const files = readSkillFiles(folder, skippedLinks);
       const front = skillFrontMatter(files.get('SKILL.md') ?? '') ?? {};
       const name = folder.replaceAll('\\', '/').split('/').pop() ?? '';
       return {
@@ -176,6 +238,7 @@ export function fetchRepoSkills(
         path: relative(repo, folder).replaceAll('\\', '/'),
         description: front['description'] ?? '',
         files,
+        skippedLinks,
         hasScripts: skillHasScripts(files),
       };
     });
@@ -187,6 +250,6 @@ export function fetchRepoSkills(
       reason: `${source}: ${(err.stderr ?? err.message ?? String(error)).trim()}`,
     };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 40 });
   }
 }
