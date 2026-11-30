@@ -944,3 +944,131 @@ describe('Agent tasks inbox and approval setting (CA-23)', () => {
     ).toBe(400);
   });
 });
+
+describe('closing GitHub issues of merged tasks (CA-19)', () => {
+  /** A fake gh keeping issue 42 in a JSON file; FAKE_GH_FAIL=close makes closing fail. */
+  function issueGh(fail?: 'close') {
+    const binDir = join(tempRoot, 'gh-close-bin');
+    const script = join(binDir, 'gh.mjs');
+    const stateFile = join(binDir, 'state.json');
+    write(
+      binDir,
+      'gh.mjs',
+      [
+        "import { readFileSync, writeFileSync } from 'node:fs';",
+        'const [cmd, sub, n, ...rest] = process.argv.slice(2);',
+        `const file = ${JSON.stringify(stateFile)};`,
+        "const state = JSON.parse(readFileSync(file, 'utf8'));",
+        'const issue = state[n];',
+        "if (sub === 'view') { console.log(JSON.stringify(issue)); process.exit(0); }",
+        `if (sub === ${JSON.stringify(fail ?? '')}) { console.error('HTTP 502'); process.exit(1); }`,
+        "if (sub === 'comment') issue.comments.push({ body: readFileSync(rest[rest.indexOf('--body-file') + 1], 'utf8') });",
+        "if (sub === 'close') issue.state = 'CLOSED';",
+        'writeFileSync(file, JSON.stringify(state));',
+      ].join('\n'),
+    );
+    write(binDir, 'state.json', JSON.stringify({ 42: { state: 'OPEN', comments: [] } }));
+    if (process.platform === 'win32') {
+      write(binDir, 'gh.cmd', `@echo off\r\n"${process.execPath}" "${script}" %*\r\n`);
+    } else {
+      write(binDir, 'gh', `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
+      chmodSync(join(binDir, 'gh'), 0o755);
+    }
+    const base = process.env['PATH'] ?? process.env['Path'] ?? '';
+    return {
+      env: {
+        ...process.env,
+        PATH: `${binDir}${delimiter}${base}`,
+        Path: `${binDir}${delimiter}${base}`,
+      },
+      issue: () =>
+        (
+          JSON.parse(readFileSync(stateFile, 'utf8')) as Record<
+            string,
+            { state: string; comments: unknown[] }
+          >
+        )['42'],
+    };
+  }
+
+  async function startWith(ghEnv: NodeJS.ProcessEnv) {
+    const server = createServer({ port: 0, registry: registryOpts(), webDistDir, ghEnv });
+    servers.push(server);
+    const started = await server.start();
+    return { server, ...started };
+  }
+
+  it('a merge from the page comments on and closes the task issue, and says so', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const git = (cwd: string, args: string[]) =>
+      execFileSync('git', args, {
+        cwd,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim();
+    git(projectDir, ['init', '-b', 'main']);
+    git(projectDir, ['config', 'user.email', 'test@example.com']);
+    git(projectDir, ['config', 'user.name', 'Test User']);
+    write(projectDir, '.git/info/exclude', '/.coop/\n');
+    git(projectDir, ['add', 'package.json', 'tsconfig.json']);
+    git(projectDir, ['commit', '-m', 'init']);
+    git(projectDir, ['branch', 'feat/cart']);
+    const wtDir = join(tempRoot, 'wt-CA-09');
+    git(projectDir, ['worktree', 'add', wtDir, 'feat/cart']);
+    write(wtDir, 'cart.txt', 'cart\n');
+    git(wtDir, ['add', 'cart.txt']);
+    git(wtDir, ['commit', '-m', 'feat: cart']);
+    write(
+      projectDir,
+      '.coop/config.json',
+      JSON.stringify({ prefix: 'CA', areas: ['Core'], checks: ['node -e 0'] }),
+    );
+    makeTask('CA-09', {
+      status: 'done',
+      origin: 'issue:42',
+      issue: '42',
+      branch: 'feat/cart',
+      worktree: wtDir,
+    });
+    const gh = issueGh();
+    const { port, token } = await startWith(gh.env);
+    const merged = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks/CA-09/merge',
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-coop-token': token },
+      body: '{}',
+    });
+    expect(merged.status).toBe(200);
+    expect((JSON.parse(merged.body) as { issues: unknown }).issues).toEqual({
+      closed: [42],
+      failed: [],
+    });
+    expect(gh.issue()?.state).toBe('CLOSED');
+    expect(gh.issue()?.comments).toHaveLength(1);
+  });
+
+  it('closes the issue of a task merged by hand when the server starts', async () => {
+    makeTask('CA-09', { status: 'done', merged: 'abc1234', origin: 'issue:42', issue: '42' });
+    const gh = issueGh();
+    const { server } = await startWith(gh.env);
+    await server.close(); // close() waits for the background sync
+    expect(gh.issue()?.state).toBe('CLOSED');
+    expect(gh.issue()?.comments).toHaveLength(1);
+  });
+
+  it('shows an issue that could not be closed under your move (progress)', async () => {
+    makeTask('CA-09', { status: 'done', merged: 'abc1234', origin: 'issue:42', issue: '42' });
+    const gh = issueGh('close');
+    const first = await startWith(gh.env);
+    await first.server.close();
+    const { port } = await startWith(gh.env);
+    const progress = await rawHttp({ port, path: '/api/v1/projects/demo/progress' });
+    const failures = (
+      JSON.parse(progress.body) as { issueFailures: { issue: number; reason: string }[] }
+    ).issueFailures;
+    expect(failures.map((f) => f.issue)).toEqual([42]);
+    expect(failures[0]?.reason).toContain('HTTP 502');
+    expect(gh.issue()?.state).toBe('OPEN');
+  });
+});

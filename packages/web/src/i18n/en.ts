@@ -123,6 +123,8 @@ export const en = {
   'progress.moveNewFromAgent': 'New from agent {id} ({origin}) — {title}',
   'progress.moveInvalidFile': 'Invalid file {file}:{line} — {reason}',
   'progress.moveGraphProblem': 'Plan problem: {message}',
+  'progress.moveIssueNotClosed':
+    'Issue #{issue} of {id} is merged but not closed on GitHub: {reason} (tried again on the next merge or server start)',
   'progress.queue': 'Queue',
   'progress.queueEmpty': 'No remaining tasks in the queue.',
   'progress.step': 'Step {step}',

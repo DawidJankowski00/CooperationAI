@@ -158,6 +158,10 @@ function ProgressContent({
       key: `file:${i}:${p.file}:${p.line}`,
       text: t('progress.moveInvalidFile', { file: p.file, line: p.line, reason: p.reason }),
     })),
+    ...(snapshot.issueFailures ?? []).map((f) => ({
+      key: `issue:${f.issue}`,
+      text: t('progress.moveIssueNotClosed', { issue: f.issue, id: f.taskId, reason: f.reason }),
+    })),
     ...board.graphProblems.map((p, i) => ({
       key: `graph:${i}:${p.kind}`,
       text: t('progress.moveGraphProblem', { message: p.message }),

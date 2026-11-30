@@ -1,16 +1,12 @@
-import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { mkdir, open } from 'node:fs/promises';
-import { delimiter, join } from 'node:path';
-import { promisify } from 'node:util';
+import { join } from 'node:path';
 import { z } from 'zod';
 import { appendEvent, eventsLogPath } from '../events/event-log.js';
 import { loadProjectState, type Project } from '../project/project.js';
 import { withFileLock } from '../tasks/files.js';
 import { formatValue } from '../tasks/front-matter.js';
 import { parseTaskFile } from '../tasks/parse.js';
-
-const execFileAsync = promisify(execFile);
+import { runGh } from './gh.js';
 
 export const DEFAULT_ISSUE_LABEL = 'coop';
 export const DEFAULT_ISSUE_LIMIT = 100;
@@ -73,23 +69,6 @@ const ghIssueSchema = z.object({
 });
 const ghIssuesResponseSchema = z.array(ghIssueSchema);
 
-/** Resolves an executable on `env.PATH` without invoking a shell. */
-function resolveExecutable(command: string, env: NodeJS.ProcessEnv): string | null {
-  if (command.includes('/') || command.includes('\\')) {
-    return existsSync(command) ? command : null;
-  }
-  const pathValue = env['PATH'] ?? env['Path'] ?? '';
-  const dirs = pathValue.split(delimiter).filter(Boolean);
-  const extensions = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : [''];
-  for (const dir of dirs) {
-    for (const ext of extensions) {
-      const candidate = join(dir, command.endsWith(ext) ? command : `${command}${ext}`);
-      if (existsSync(candidate)) return candidate;
-    }
-  }
-  return null;
-}
-
 /**
  * Lists open GitHub issues with the given label by invoking the owner's `gh` CLI (no token is
  * stored by CooperationAI; main plan §11).
@@ -107,17 +86,6 @@ export async function listGitHubIssues(
     };
   }
   const limit = options.limit ?? DEFAULT_ISSUE_LIMIT;
-  const env = options.env ?? process.env;
-  const command = options.ghCommand ?? 'gh';
-  const resolved = resolveExecutable(command, env);
-  if (!resolved) {
-    return {
-      ok: false,
-      kind: 'not_installed',
-      reason: 'GitHub CLI (`gh`) was not found on PATH. Install it and run `gh auth login`.',
-    };
-  }
-
   const ghArgs = [
     'issue',
     'list',
@@ -131,32 +99,12 @@ export async function listGitHubIssues(
     'number,title,body,url,labels,state,author,createdAt',
   ];
 
-  const isBatch = process.platform === 'win32' && /\.(cmd|bat)$/i.test(resolved);
-  const execPath = isBatch ? (env['ComSpec'] ?? 'cmd.exe') : resolved;
-  const execArgs = isBatch ? ['/d', '/c', resolved, ...ghArgs] : ghArgs;
-
-  let stdout: string;
-  try {
-    const result = await execFileAsync(execPath, execArgs, {
-      cwd: projectRoot,
-      env,
-      encoding: 'utf8',
-      windowsHide: true,
-      maxBuffer: 10 * 1024 * 1024,
-    });
-    stdout = result.stdout;
-  } catch (error) {
-    const err = error as NodeJS.ErrnoException & { stderr?: string };
-    if (err.code === 'ENOENT') {
-      return {
-        ok: false,
-        kind: 'not_installed',
-        reason: 'GitHub CLI (`gh`) was not found on PATH. Install it and run `gh auth login`.',
-      };
-    }
-    const detail = err.stderr?.trim() || err.message || String(error);
-    return { ok: false, kind: 'failed', reason: detail };
-  }
+  const ran = await runGh(projectRoot, ghArgs, {
+    ...(options.env ? { env: options.env } : {}),
+    ...(options.ghCommand ? { ghCommand: options.ghCommand } : {}),
+  });
+  if (!ran.ok) return { ok: false, kind: ran.kind, reason: ran.reason };
+  const stdout = ran.stdout;
 
   let parsedJson: unknown;
   try {

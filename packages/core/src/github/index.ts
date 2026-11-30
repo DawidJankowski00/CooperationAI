@@ -12,3 +12,14 @@ export {
   type ListIssuesOptions,
   type ListIssuesResult,
 } from './issues.js';
+export { resolveExecutable, runGh, type GhOptions, type GhResult } from './gh.js';
+export {
+  closeMergedIssues,
+  githubRepoUrl,
+  ISSUE_SYNC_FILE,
+  mergedComment,
+  mergedMarker,
+  readIssueCloseFailures,
+  type CloseIssuesResult,
+  type IssueCloseFailure,
+} from './close.js';

@@ -5,11 +5,13 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
 import {
+  closeMergedIssues,
   declareAgent,
   findTaskForIssue,
   importGitHubIssues,
   listGitHubIssues,
   mergeTask,
+  readIssueCloseFailures,
   scopeChecklist,
   toolOf,
   type Actor,
@@ -260,6 +262,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
     return {
       ...store.loadState(project).progress,
       notes: store.readNotes(project),
+      issueFailures: readIssueCloseFailures(project.root),
     };
   });
 
@@ -618,12 +621,33 @@ export function createServer(options: ServerOptions = {}): CoopServer {
           ...(result.output ? { output: result.output } : {}),
         });
       }
+      // The task's GitHub issue gets the merge comment and is closed (CA-19); a failure never
+      // undoes the merge — it shows under "your move" and is retried on the next run.
+      let issues: { closed: number[]; failed: { issue: number; reason: string }[] } = {
+        closed: [],
+        failed: [],
+      };
+      try {
+        const synced = await closeMergedIssues(project, {
+          env: options.ghEnv ?? process.env,
+          now: now(),
+        });
+        issues = {
+          closed: synced.closed.map((c) => c.issue),
+          failed: synced.failed.map((f) => ({ issue: f.issue, reason: f.reason })),
+        };
+      } catch (error) {
+        issues.failed.push({
+          issue: 0,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      }
       hub.emit(project.id, 'task_changed', {
         projectId: project.id,
         taskId: result.id,
         at: now().toISOString(),
       });
-      return result;
+      return { ...result, issues };
     },
   );
 
@@ -775,6 +799,30 @@ export function createServer(options: ServerOptions = {}): CoopServer {
     },
   );
 
+  // Issues of tasks merged by hand (or whose closing failed) are closed on the next start (CA-19).
+  // It runs to the end even when the server closes meanwhile: close() waits for it, so an issue
+  // is never left commented but not closed.
+  const startIssueSync = () => {
+    const job = (async () => {
+      for (const summary of await store.listProjects()) {
+        const project = await store.getProject(summary.id);
+        if (!project) continue;
+        try {
+          const synced = await closeMergedIssues(project, { env: ghEnv, now: now() });
+          if (synced.closed.length > 0 && !closed)
+            hub.emit(project.id, 'task_changed', {
+              projectId: project.id,
+              at: now().toISOString(),
+            });
+        } catch {
+          // A sync problem never stops the server; the next start retries.
+        }
+      }
+    })();
+    inFlightImports.add(job);
+    void job.finally(() => inFlightImports.delete(job));
+  };
+
   const startPeriodicIssueImport = async () => {
     const projects = await store.listProjects();
     for (const summary of projects) {
@@ -866,6 +914,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
             typeof address === 'object' && address !== null ? address.port : candidate;
           boundPort = actualPort;
           await startPeriodicIssueImport();
+          startIssueSync();
           return {
             port: actualPort,
             url: `http://${LOOPBACK_HOST}:${actualPort}`,

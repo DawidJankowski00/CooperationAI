@@ -86,6 +86,8 @@ export interface ProgressSnapshot {
   progress: Progress;
   agents: AgentCard[];
   notes: string;
+  /** GitHub issues of merged tasks that could not be closed yet (CA-19). */
+  issueFailures?: { issue: number; taskId: string; reason: string; at: string }[];
 }
 
 /** One task in the dependency graph (main plan §5.3). */
