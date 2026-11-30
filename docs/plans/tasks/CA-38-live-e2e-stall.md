@@ -18,7 +18,7 @@ estimate: 0.5d
 branch: fix/live-e2e-stall
 worktree: C:\dev\CooperationAI-wt\CA-38
 round: 1
-merged:
+merged: f7e6a51
 issue:
 blocked_reason:
 ---
