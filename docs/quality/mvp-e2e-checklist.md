@@ -41,3 +41,10 @@
 - [x] English guides in `docs/guides/en/` (install, connect by command and one sentence, dispatch, worktrees, review, merge, issues, skills)
 - [x] Polish guides in `docs/guides/pl/` (matching EN structure)
 - [x] `README.md` updated with 5-minute quickstart (`pnpm build && npm install -g ./packages/cli`), plainly noting that direct `npx` / npm install is not available yet (tracked in `CA-41`)
+
+## Publishable package (CA-41, 2026-11-30, Windows, Node v26.13.0, npm 11.20.0)
+
+- [x] `pnpm release:pack` builds `packages/cli/release/` (one bundled `bin.js`, `web/`, `skills/` with the four own skills, README) and `packages/cli/cooperationai-0.1.0.tgz` (~260 kB). Its dependencies are npm packages only: `@fastify/static`, `@modelcontextprotocol/sdk`, `fastify`, `zod`
+- [x] `pnpm release:verify`: installed from the tarball into a clean temporary prefix with an empty npm cache, own HOME and CooperationAI config → `coop --help` ✔, `coop connect --init-git` ✔, own skills installed (`.claude/skills/coop-workflow/SKILL.md`, with a fake `claude` on PATH) ✔, `coop serve --port 0` serves `<title>CooperationAI</title>` ✔ and lists the connected project ✔
+- [x] `npx -y --package <tarball> coop help` prints the help (empty temporary npm cache). Without `--package`, npm treats a file path as the command and runs nothing.
+- [ ] `npm publish`: the owner's step (npm account); then `npx -y cooperationai help`

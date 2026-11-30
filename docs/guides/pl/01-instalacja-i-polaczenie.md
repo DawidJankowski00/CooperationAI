@@ -26,7 +26,39 @@ Sprawdzenie:
 coop --help
 ```
 
-> **Uwaga:** Bezpośrednia instalacja przez `npx` z GitHub lub npm nie jest jeszcze dostępna (pakiet buduje `packages/cli/dist` lokalnie; publikacja pod `npx` / npm jest rozpisana w zadaniu `CA-41`).
+### Z npm (po opublikowaniu pakietu)
+
+```powershell
+npx -y cooperationai help
+npm install -g cooperationai
+```
+
+### Z pliku pakietu (`.tgz`)
+
+Pakiet zbudowany przez `pnpm release:pack` (albo dołączony do wydania na GitHubie) instaluje się tak samo:
+
+```powershell
+npm install -g .\cooperationai-0.1.0.tgz
+npx -y --package .\cooperationai-0.1.0.tgz coop help
+```
+
+Z plikiem albo adresem URL `npx` potrzebuje `--package <plik>` i nazwy komendy (`coop`).
+
+`npx github:DawidJankowski00/CooperationAI` **nie** działa: repozytorium to workspace pnpm, którego
+pakiety trzeba najpierw zbudować.
+
+### Publikacja pakietu (właściciel)
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm release:pack      # buduje, składa packages/cli/release/ i zapisuje packages/cli/cooperationai-<wersja>.tgz
+pnpm release:verify    # instaluje ten plik w folderze tymczasowym i sprawdza coop help, connect i serve
+npm publish packages\cli\cooperationai-<wersja>.tgz
+```
+
+`pnpm release:pack` odrzuca pakiet z zależnością `workspace:`, z niezbundlowanym importem
+`@cooperationai/*` albo bez aplikacji webowej czy własnych skilli. `release:verify` potrzebuje rejestru
+npm dla zależności pakietu.
 
 ## Podłączenie projektu
 

@@ -28,7 +28,16 @@ pnpm build
 npm install -g ./packages/cli
 ```
 
-Installing directly via `npx` from GitHub or npm is not available yet (tracked as `CA-41`).
+### Install the package (once it is published)
+
+```powershell
+npx -y cooperationai help          # run without installing
+npm install -g cooperationai       # or install the `coop` command
+```
+
+The package is one bundled CLI with the web app and the own skills. Publishing it is the owner's
+step; see [Publishing](docs/guides/en/01-install-and-connect.md#publishing-the-package-owner).
+`npx github:…` does not work for this repository: it is a pnpm workspace that has to be built first.
 
 ### Connect a project and open the web app
 

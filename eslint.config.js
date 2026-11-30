@@ -6,6 +6,8 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
+      // The bundled package from pnpm release:pack (CA-41).
+      'packages/cli/release/**',
       '**/dist-e2e/**',
       '**/dist-live/**',
       '**/coverage/**',

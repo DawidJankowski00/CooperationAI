@@ -26,7 +26,39 @@ Verify:
 coop --help
 ```
 
-> **Note:** Direct `npx` installation from GitHub or npm is not available yet (the workspace builds `packages/cli/dist` locally; publishing for `npx` / npm is tracked in `CA-41`).
+### From npm (once the package is published)
+
+```powershell
+npx -y cooperationai help
+npm install -g cooperationai
+```
+
+### From a package file (`.tgz`)
+
+A package built with `pnpm release:pack` (or attached to a GitHub release) installs the same way:
+
+```powershell
+npm install -g .\cooperationai-0.1.0.tgz
+npx -y --package .\cooperationai-0.1.0.tgz coop help
+```
+
+With a file or a URL, `npx` needs `--package <file>` and the command name (`coop`).
+
+`npx github:DawidJankowski00/CooperationAI` does **not** work: the repository is a pnpm workspace
+whose packages are built first.
+
+### Publishing the package (owner)
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm release:pack      # builds, bundles packages/cli/release/ and writes packages/cli/cooperationai-<version>.tgz
+pnpm release:verify    # installs that file into a temporary folder and checks coop help, connect and serve
+npm publish packages\cli\cooperationai-<version>.tgz
+```
+
+`pnpm release:pack` refuses a package with a `workspace:` dependency, an unbundled
+`@cooperationai/*` import, or without the web app or the own skills. `release:verify` needs the npm
+registry for the package's dependencies.
 
 ## Connect a project
 
