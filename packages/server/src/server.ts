@@ -115,6 +115,19 @@ const editTaskBody = z.object({
   body: z.string().optional(),
 });
 
+const inboxIdsBody = z.object({
+  ids: z.array(z.string().min(1)).min(1),
+});
+
+const approvalBody = z
+  .object({
+    requireApproval: z.boolean().optional(),
+    requireApprovalForFirstPlan: z.boolean().optional(),
+  })
+  .refine((b) => b.requireApproval !== undefined || b.requireApprovalForFirstPlan !== undefined, {
+    message: 'Say requireApproval or requireApprovalForFirstPlan.',
+  });
+
 const importIssuesBody = z.object({
   label: z.string().min(1).optional(),
   issueNumber: z.number().int().positive().optional(),
@@ -340,6 +353,53 @@ export function createServer(options: ServerOptions = {}): CoopServer {
         taskId: result.id,
         at: now().toISOString(),
       });
+      return result;
+    },
+  );
+
+  app.get<{ Params: { id: string } }>('/api/v1/projects/:id/inbox', async (request, reply) => {
+    const project = await requireProject(request.params.id, reply);
+    if (!project) return;
+    return store.inbox(project);
+  });
+
+  for (const type of ['accept', 'reject', 'seen'] as const) {
+    app.post<{ Params: { id: string } }>(
+      `/api/v1/projects/:id/inbox/${type}`,
+      async (request, reply) => {
+        const project = await requireProject(request.params.id, reply);
+        if (!project) return;
+        const body = parseBody(inboxIdsBody, request.body);
+        const result = await store.inboxAction(project, { type, ids: body.ids }, now());
+        if (type !== 'seen' || (result.ids ?? []).length > 0)
+          hub.emit(project.id, 'task_changed', { projectId: project.id, at: now().toISOString() });
+        return result;
+      },
+    );
+  }
+
+  app.put<{ Params: { id: string } }>(
+    '/api/v1/projects/:id/settings/agent-tasks',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(approvalBody, request.body);
+      const result = await store.inboxAction(
+        project,
+        {
+          type: 'approval',
+          change: {
+            ...(body.requireApproval !== undefined
+              ? { requireApproval: body.requireApproval }
+              : {}),
+            ...(body.requireApprovalForFirstPlan !== undefined
+              ? { requireApprovalForFirstPlan: body.requireApprovalForFirstPlan }
+              : {}),
+          },
+        },
+        now(),
+      );
+      hub.emit(project.id, 'config_changed', { projectId: project.id, at: now().toISOString() });
       return result;
     },
   );

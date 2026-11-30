@@ -76,6 +76,12 @@ export function ProgressPage() {
   }, [loaded, projectId]);
 
   const current = snapshot?.projectId === projectId ? snapshot.data : null;
+  // "New from agent" lists only what the owner has not marked as seen (CA-23).
+  const inbox = useLoad(`inbox:${projectId}:${revision}`, () => api.getInbox(projectId));
+  const unseen =
+    inbox.state === 'ready' && inbox.data
+      ? new Set(inbox.data.newFromAgent.map((task) => task.id))
+      : new Set<string>();
 
   useEffect(() => {
     if (current) {
@@ -90,15 +96,17 @@ export function ProgressPage() {
     return <NotFound id={projectId} />;
   }
 
-  return <ProgressContent snapshot={current} liveState={liveState} />;
+  return <ProgressContent snapshot={current} liveState={liveState} unseen={unseen} />;
 }
 
 function ProgressContent({
   snapshot,
   liveState,
+  unseen,
 }: {
   snapshot: ProgressSnapshot;
   liveState: 'live' | 'reconnecting';
+  unseen: ReadonlySet<string>;
 }) {
   const { t } = useI18n();
   const { board, progress, agents, notes } = snapshot;
@@ -137,10 +145,7 @@ function ProgressContent({
         }),
       })),
     ...board.tasks
-      .filter(
-        (task) =>
-          task.origin?.startsWith('agent:') && task.state !== 'proposed' && task.state !== 'merged',
-      )
+      .filter((task) => unseen.has(task.id))
       .map((task) => ({
         key: `new:${task.id}`,
         text: t('progress.moveNewFromAgent', {

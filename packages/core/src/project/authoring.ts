@@ -9,6 +9,7 @@ import { withFileLock, writeFileAtomic } from '../tasks/files.js';
 import { formatValue } from '../tasks/front-matter.js';
 import { parseTaskFile } from '../tasks/parse.js';
 import { taskIdSchema, type Task } from '../tasks/schema.js';
+import { linkFoundTasks } from '../planning/found.js';
 import { CoopError, loadProjectState, type Project } from './project.js';
 
 /** Main plan §4.5: a task is 0.5–1.5 days; above this it must be split. */
@@ -153,7 +154,8 @@ export interface NewQuestionInput {
 /**
  * Creates tasks (and the owner questions they wait for) all at once, or nothing: every item is
  * checked first — sizing, references, the resulting graph has no cycle — and only then written.
- * Items refer to each other by `key`. Created by an agent: `origin: agent:<id>`, and `proposed`
+ * Items refer to each other by `key`. Created by an agent: `origin: agent:<id>`, a line in the log
+ * of the task it is writing (if any), and `proposed`
  * when the project wants to approve agent tasks (always for the first plan of a project, by
  * default).
  */
@@ -298,6 +300,8 @@ export async function createTasks(
         to: r.status,
       });
     }
+    // Work found during a task: the agent's current task log names the new tasks.
+    if (agent) await linkFoundTasks(project, agent, rendered);
     return {
       tasks: rendered.map((r, i) => ({
         key: r.key,

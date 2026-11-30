@@ -7,6 +7,7 @@ export * from './events/index.js';
 export * from './detect/index.js';
 export * from './project/index.js';
 export * from './templates/index.js';
+export * from './planning/index.js';
 export * from './github/index.js';
 
 /** Package name, used by the workspace smoke tests. */

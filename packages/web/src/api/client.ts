@@ -10,11 +10,13 @@ import type {
 import {
   API_BASE,
   ApiError,
+  type AgentTaskApprovalSettings,
   type ApiClient,
   type DispatchSnapshot,
   type DispatchTask,
   type GraphData,
   type ImportIssuesResponse,
+  type InboxSnapshot,
   type IssueItem,
   type IssuesSnapshot,
   type ProgressSnapshot,
@@ -40,7 +42,7 @@ async function getJson<T>(path: string, fetcher: typeof fetch): Promise<T | null
 }
 
 async function mutateJson<T>(
-  method: 'POST' | 'PATCH',
+  method: 'POST' | 'PATCH' | 'PUT',
   path: string,
   body: unknown,
   fetcher: typeof fetch,
@@ -240,6 +242,27 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         patch,
         fetcher,
       );
+    },
+    getInbox(projectId) {
+      return getJson<InboxSnapshot>(`/projects/${encodeURIComponent(projectId)}/inbox`, fetcher);
+    },
+    async inboxAction(projectId, action, ids) {
+      const result = await mutateJson<{ ids: string[] }>(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/inbox/${action}`,
+        { ids },
+        fetcher,
+      );
+      return result.ids;
+    },
+    async setAgentTaskApproval(projectId, change) {
+      const result = await mutateJson<{ agentTasks: AgentTaskApprovalSettings }>(
+        'PUT',
+        `/projects/${encodeURIComponent(projectId)}/settings/agent-tasks`,
+        change,
+        fetcher,
+      );
+      return result.agentTasks;
     },
     async getIssues(projectId, label): Promise<IssuesSnapshot | null> {
       const encoded = encodeURIComponent(projectId);
