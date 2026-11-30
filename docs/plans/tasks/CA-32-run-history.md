@@ -5,18 +5,18 @@ area: Phase 2 — automation
 kind: task
 parent:
 origin: owner
-status: todo
+status: in_progress
 assignee:
-author:
-author_family:
+author: claude-code
+author_family: claude
 reviewer:
 reviewer_family:
 depends_on: [CA-30]
 blocked_by: []
 files: [packages/server/src/runs/**, packages/web/src/runs/**]
 estimate: 1d
-branch:
-worktree:
+branch: feat/run-history
+worktree: C:\dev\CooperationAI-wt\CA-32
 round: 0
 merged:
 issue:
