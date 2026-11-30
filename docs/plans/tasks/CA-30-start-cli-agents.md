@@ -18,7 +18,7 @@ estimate: 2d
 branch: feat/start-cli-agents
 worktree: C:\dev\CooperationAI-wt\CA-30
 round: 1
-merged:
+merged: fc8717d
 issue:
 blocked_reason:
 ---

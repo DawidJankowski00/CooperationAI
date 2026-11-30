@@ -18,7 +18,7 @@ estimate: 0.5d
 branch: feat/open-in-app
 worktree: C:\dev\CooperationAI-wt\CA-36
 round: 1
-merged:
+merged: d860ea6
 issue:
 blocked_reason:
 ---
