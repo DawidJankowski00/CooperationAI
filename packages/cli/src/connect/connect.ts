@@ -55,6 +55,20 @@ const URL_LIKE = /^(https?|ssh|git|file):\/\/|^[\w.-]+@[\w.-]+:/;
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
+/**
+ * Returns true when `relPath` is tracked in git's index for `cwd`.
+ * Falls back to `false` when `cwd` is not a git repository or git is unavailable,
+ * letting callers write the config in place as before.
+ */
+export function isGitTracked(cwd: string, relPath: string): boolean {
+  try {
+    git(cwd, 'ls-files', '--error-unmatch', '--', relPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** `CooperationAI` → `CA`, `demo-shop` → `DS`, `api` → `AP`. */
 export function prefixFor(name: string): string {
   const words = name
@@ -356,14 +370,7 @@ export async function connectProject(options: ConnectOptions): Promise<ConnectRe
   // Agent configs (MCP entries, Antigravity rules copy, optional Claude Code SessionStart hook)
   // and CooperationAI's own skills (main plan §9.1 step 6, §10.1).
   if (detectedAdapters.length > 0) {
-    const isTracked = (relPath: string): boolean => {
-      try {
-        git(root, 'ls-files', '--error-unmatch', '--', relPath);
-        return true;
-      } catch {
-        return false;
-      }
-    };
+    const isTracked = (relPath: string) => isGitTracked(root, relPath);
     const adapters = detectedAdapters.map((d) => d.adapter);
     const agentConfigs = await writeAgentConfigs(root, adapters, {
       sessionHook: options.hook === true,

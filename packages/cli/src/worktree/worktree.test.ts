@@ -282,6 +282,27 @@ describe('coop worktree', () => {
     }
   });
 
+  it('leaves a git-tracked Antigravity rules copy untouched and reports it (CA-34)', async () => {
+    p = testProject({}, 'demo', { PATH: '' });
+    const trackedCopy =
+      '---\ntrigger: always_on\n---\n\n# CooperationAI rules\n\nFollow `.coop/AGENTS.md`.\n';
+    p.write('.agents/rules/coop.md', trackedCopy);
+    p.git('add', '.agents/rules/coop.md');
+    p.git('commit', '-q', '-m', 'track .agents/rules/coop.md');
+
+    expect((await p.coop('connect')).code).toBe(0);
+    p.task('CA-07', { title: 'Progress view' });
+    const res = await p.coop('worktree', 'CA-07', '--branch', 'feat/progress-view');
+    expect(res.code).toBe(0);
+    expect(res.out).toContain('= .agents/rules/coop.md (tracked by git');
+
+    const wtPath = join(p.root, '..', 'demo-wt', 'CA-07');
+    expect(gitIn(wtPath, 'status', '--short').trim()).toBe('');
+    expect(
+      readFileSync(join(wtPath, '.agents', 'rules', 'coop.md'), 'utf8').replaceAll('\r\n', '\n'),
+    ).toBe(trackedCopy);
+  });
+
   it('excludes newly created MCP configs when the tool was installed after coop connect', async () => {
     const fakeBin = mkdtempSync(join(tmpdir(), 'coop-wt-late-tool-'));
     try {
