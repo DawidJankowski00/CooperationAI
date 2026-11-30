@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { openProject } from '@cooperationai/core';
+import { openProject, registerProject } from '@cooperationai/core';
 import { resolveBundledWebDistDir, startCoopServer, startProgressServer } from './serve.js';
 import { NOW, testProject, type TestProject } from './test-project.js';
 
@@ -355,6 +355,66 @@ describe('serve', () => {
         expect((await get(`${url}/`, 'evil.example:80')).status).toBe(403);
       } finally {
         await server.close();
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('does not hide or duplicate a registered project when two projects share a folder name (CA-22)', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'coop-same-name-'));
+    try {
+      const regEnv = { COOP_CONFIG_DIR: join(tmp, 'registry') };
+      const first = join(tmp, 'a', 'app');
+      const second = join(tmp, 'b', 'app');
+      const third = join(tmp, 'c', 'app');
+      for (const dir of [first, second, third]) {
+        mkdirSync(join(dir, '.coop', 'tasks'), { recursive: true });
+      }
+      await registerProject({ path: first, name: 'app' }, { env: regEnv });
+      await registerProject({ path: second, name: 'app' }, { env: regEnv });
+      p = fixture();
+
+      // Serving inside `b/app` (registered as `app-2`) keeps `app` pointing to `a/app`.
+      const srv1 = await startCoopServer({
+        project: await openProject(second),
+        port: 0,
+        env: regEnv,
+        now: () => NOW,
+        webDistDir: null,
+      });
+      try {
+        const list = JSON.parse((await get(`${srv1.url}/api/v1/projects`)).body) as {
+          id: string;
+        }[];
+        expect(list.map((x) => x.id)).toEqual(['app', 'app-2']);
+        const about1 = JSON.parse((await get(`${srv1.url}/api/v1/projects/app/about`)).body) as {
+          path: string;
+        };
+        const about2 = JSON.parse((await get(`${srv1.url}/api/v1/projects/app-2/about`)).body) as {
+          path: string;
+        };
+        expect(about1.path.toLowerCase()).toBe(first.toLowerCase());
+        expect(about2.path.toLowerCase()).toBe(second.toLowerCase());
+      } finally {
+        await srv1.server.close();
+      }
+
+      // Serving inside an unregistered `c/app` picks a non-colliding id (`app-3`).
+      const srv2 = await startCoopServer({
+        project: await openProject(third),
+        port: 0,
+        env: regEnv,
+        now: () => NOW,
+        webDistDir: null,
+      });
+      try {
+        const list = JSON.parse((await get(`${srv2.url}/api/v1/projects`)).body) as {
+          id: string;
+        }[];
+        expect(list.map((x) => x.id).sort()).toEqual(['app', 'app-2', 'app-3']);
+      } finally {
+        await srv2.server.close();
       }
     } finally {
       rmSync(tmp, { recursive: true, force: true });

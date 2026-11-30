@@ -5,11 +5,12 @@
 - **Package under test:** `cooperationai@0.1.0` (`packages/cli/dist/bin.js` with bundled `packages/cli/dist/web/`)
 - **Isolation:** Temporary folders under `%TEMP%`, with `COOP_CONFIG_DIR`, `HOME`, and `USERPROFILE` pointed at temp paths (real `%APPDATA%\CooperationAI` untouched).
 
-## 1. Build and bundle
+## 1. Build, bundle and documented install command
 
 - [x] `pnpm install --frozen-lockfile` succeeds offline/cleanly
 - [x] `pnpm build` compiles all 6 packages and copies `packages/web/dist` into `packages/cli/dist/web` (`packages/cli/dist/web/index.html` present)
 - [x] `packages/cli/package.json` defines `bin.coop` and `bin.cooperationai` pointing to `./dist/bin.js`, `version: "0.1.0"`, `engines.node: ">=24"`, `files: ["dist"]`
+- [x] Documented install command `npm install -g ./packages/cli` verified into a clean temporary `npm_config_prefix` + `npm_config_cache`: `coop.cmd` created (`added 1 package in 556ms`), `coop --help` prints `start the local web app and API on http://127.0.0.1`, and installed `coop serve --port 0` starts on `http://127.0.0.1:58384` serving `<title>CooperationAI</title>` with `<meta name="coop-token">`
 
 ## 2. New folder (not yet a git repository)
 
@@ -39,4 +40,4 @@
 
 - [x] English guides in `docs/guides/en/` (install, connect by command and one sentence, dispatch, worktrees, review, merge, issues, skills)
 - [x] Polish guides in `docs/guides/pl/` (matching EN structure)
-- [x] `README.md` updated with 5-minute quickstart (`pnpm build && pnpm --filter cooperationai link --global` now; `npx -y github:DawidJankowski00/CooperationAI` once the owner makes the repository public per Q2)
+- [x] `README.md` updated with 5-minute quickstart (`pnpm build && npm install -g ./packages/cli`), plainly noting that direct `npx` / npm install is not available yet (tracked in `CA-41`)

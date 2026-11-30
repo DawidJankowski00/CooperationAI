@@ -4,7 +4,7 @@ import { createServer as createHttpServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadProjectState, type Project } from '@cooperationai/core';
+import { listRegisteredProjects, loadProjectState, type Project } from '@cooperationai/core';
 import { createServer as createCoopServer, type CoopServer } from '@cooperationai/server';
 import { progressView, readNotes, renderHtml } from './progress.js';
 
@@ -37,6 +37,20 @@ function projectSlug(project: Project): string {
   return raw || 'project';
 }
 
+function samePath(a: string, b: string): boolean {
+  const na = resolve(a);
+  const nb = resolve(b);
+  return process.platform === 'win32' ? na.toLowerCase() === nb.toLowerCase() : na === nb;
+}
+
+function uniqueId(base: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const candidate = `${base}-${n}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
 /** Starts the full CooperationAI local server with the bundled web app (CA-22). */
 export async function startCoopServer(
   options: StartCoopServerOptions = {},
@@ -44,17 +58,30 @@ export async function startCoopServer(
   const project = options.project ?? null;
   const webDistDir =
     options.webDistDir === undefined ? resolveBundledWebDistDir() : options.webDistDir;
+  const registryOptions = options.env ? { env: options.env } : undefined;
+  let inlineProjects: { id: string; name: string; path: string }[] | undefined;
+  if (project) {
+    // Only pass an inline project when this folder is not already registered, and pick an id that
+    // cannot collide with an existing registered project of the same folder name (CA-22).
+    const registered = await listRegisteredProjects(registryOptions);
+    const alreadyRegistered = registered.some((entry) => samePath(entry.path, project.root));
+    if (!alreadyRegistered) {
+      const takenIds = new Set(registered.map((entry) => entry.id));
+      inlineProjects = [
+        {
+          id: uniqueId(projectSlug(project), takenIds),
+          name: basename(project.root),
+          path: project.root,
+        },
+      ];
+    }
+  }
   const server = createCoopServer({
     ...(options.port !== undefined ? { port: options.port } : {}),
     webDistDir,
-    ...(options.env ? { registry: { env: options.env }, ghEnv: options.env } : {}),
-    ...(project
-      ? {
-          projects: [
-            { id: projectSlug(project), name: basename(project.root), path: project.root },
-          ],
-        }
-      : {}),
+    ...(registryOptions ? { registry: registryOptions } : {}),
+    ...(options.env ? { ghEnv: options.env } : {}),
+    ...(inlineProjects ? { projects: inlineProjects } : {}),
     ...(options.now ? { now: options.now } : {}),
   });
   const started = await server.start();

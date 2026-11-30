@@ -40,7 +40,7 @@ Owner
   doctor [--project <folder>]     check what each agent tool expects and what is configured
   board [--mine <agent> [--brief]] the tasks, READY marks what can be taken now
   progress                        write .coop/PROGRESS.md and .coop/PROGRESS.html
-  serve [--open] [--port <n>]     show the progress page on http://127.0.0.1
+  serve [--open] [--port <n>]     start the local web app and API on http://127.0.0.1
   accept <id>                     accept a proposed task
   release <id>                    free a task an agent holds (stale claim)
   block <id> --reason <text>      block a task; unblock <id> --to <status>

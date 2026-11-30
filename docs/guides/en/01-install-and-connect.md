@@ -10,14 +10,14 @@
 
 ## Install `coop`
 
-### From a local clone (works now)
+### From a local clone
 
 ```powershell
 git clone https://github.com/DawidJankowski00/CooperationAI.git
 cd CooperationAI
 pnpm install --frozen-lockfile
 pnpm build
-pnpm --filter cooperationai link --global
+npm install -g ./packages/cli
 ```
 
 Verify:
@@ -26,11 +26,7 @@ Verify:
 coop --help
 ```
 
-### With `npx` from GitHub (once the repository is public)
-
-```powershell
-npx -y github:DawidJankowski00/CooperationAI --help
-```
+> **Note:** Direct `npx` installation from GitHub or npm is not available yet (the workspace builds `packages/cli/dist` locally; publishing for `npx` / npm is tracked in `CA-41`).
 
 ## Connect a project
 

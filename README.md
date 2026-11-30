@@ -18,21 +18,17 @@ Everything runs on your machine; nothing goes to a cloud service.
 
 Requires **Node.js 24+** and **git**.
 
-### Install from a local clone (works now)
+### Install from a local clone
 
 ```powershell
 git clone https://github.com/DawidJankowski00/CooperationAI.git
 cd CooperationAI
 pnpm install --frozen-lockfile
 pnpm build
-pnpm --filter cooperationai link --global
+npm install -g ./packages/cli
 ```
 
-Once the repository is public (per Q2), it also installs directly via:
-
-```powershell
-npx -y github:DawidJankowski00/CooperationAI --help
-```
+Installing directly via `npx` from GitHub or npm is not available yet (tracked as `CA-41`).
 
 ### Connect a project and open the web app
 
