@@ -14,6 +14,11 @@ export interface WriteAgentConfigOptions {
   rulesPath?: string;
   /** Also add Claude Code's optional `SessionStart` hook (`coop board --mine <agent>`). */
   sessionHook?: boolean;
+  /**
+   * Returns true when `relPath` is tracked by git (CA-34). Tracked agent configs are never
+   * modified in place so `git status` and Merge stay clean; the report tells the owner what to add.
+   */
+  isTracked?: (relPath: string) => boolean;
 }
 
 export interface AgentConfigReport extends FileReport {
@@ -31,6 +36,8 @@ async function apply(
   result: MergeResult,
   report: AgentConfigReport,
   label: string,
+  trackedHint: string,
+  isTracked?: (relPath: string) => boolean,
 ): Promise<void> {
   if (result.kind === 'refused') {
     report.skipped.push({ path: rel, reason: result.reason });
@@ -38,6 +45,13 @@ async function apply(
   }
   if (result.kind === 'unchanged') {
     report.skipped.push({ path: rel, reason: `${label} already there` });
+    return;
+  }
+  if (current !== null && isTracked?.(rel)) {
+    report.skipped.push({
+      path: rel,
+      reason: `tracked by git — left untouched (${trackedHint})`,
+    });
     return;
   }
   const file = join(root, rel);
@@ -82,6 +96,8 @@ export async function writeAgentConfigs(
         mergeMcpConfig(current, adapter.mcp.format, server),
         report,
         'MCP entry',
+        `add "${server.command} ${server.args.join(' ')}" by hand or run "coop setup --mcp"`,
+        options.isTracked,
       );
     }
 
@@ -97,7 +113,16 @@ export async function writeAgentConfigs(
             : current === text
               ? { kind: 'unchanged' }
               : { kind: 'write', text, updated: true };
-      await apply(root, rel, current, result, report, 'rules copy');
+      await apply(
+        root,
+        rel,
+        current,
+        result,
+        report,
+        'rules copy',
+        'update by hand if you want CooperationAI there',
+        options.isTracked,
+      );
     }
 
     if (options.sessionHook && adapter.sessionHookFile) {
@@ -110,6 +135,8 @@ export async function writeAgentConfigs(
         mergeSessionHook(current, adapter.id),
         report,
         'session hook',
+        'update by hand if you want CooperationAI there',
+        options.isTracked,
       );
     }
   }

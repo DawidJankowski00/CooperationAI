@@ -356,9 +356,18 @@ export async function connectProject(options: ConnectOptions): Promise<ConnectRe
   // Agent configs (MCP entries, Antigravity rules copy, optional Claude Code SessionStart hook)
   // and CooperationAI's own skills (main plan §9.1 step 6, §10.1).
   if (detectedAdapters.length > 0) {
+    const isTracked = (relPath: string): boolean => {
+      try {
+        git(root, 'ls-files', '--error-unmatch', '--', relPath);
+        return true;
+      } catch {
+        return false;
+      }
+    };
     const adapters = detectedAdapters.map((d) => d.adapter);
     const agentConfigs = await writeAgentConfigs(root, adapters, {
       sessionHook: options.hook === true,
+      isTracked,
     });
     merge(agentConfigs);
     const excludedConfigs = await ensureGitExcludes(

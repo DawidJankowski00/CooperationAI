@@ -122,8 +122,16 @@ export async function createTaskWorktree(
   const rules = join(project.root, RULES_FILE).replaceAll('\\', '/');
   const files = await writeRootFiles(path, { rulesPath: rules, touchExisting: false });
   const toExclude = files.stubs.map((f) => `/${f}`);
+  const isTracked = (relPath: string): boolean => {
+    try {
+      git(path, 'ls-files', '--error-unmatch', '--', relPath);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   // Antigravity's `.agents/rules/coop.md` copy with the absolute rules path (like the stubs).
-  if (antigravity.rulesCopy) {
+  if (antigravity.rulesCopy && !isTracked(antigravity.rulesCopy)) {
     const copyFile = join(path, antigravity.rulesCopy);
     const existing = existsSync(copyFile) ? readFileSync(copyFile, 'utf8') : null;
     if (existing === null || isOurRulesCopy(existing)) {
@@ -148,7 +156,10 @@ export async function createTaskWorktree(
   };
   if (detectedAdapters.length > 0) {
     const adapters = detectedAdapters.map((d) => d.adapter);
-    const agentConfigs = await writeAgentConfigs(path, adapters, { rulesPath: rules });
+    const agentConfigs = await writeAgentConfigs(path, adapters, {
+      rulesPath: rules,
+      isTracked,
+    });
     configs = {
       created: agentConfigs.created,
       changed: agentConfigs.changed,

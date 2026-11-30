@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { parseTaskFile } from '@cooperationai/core';
+import { mergeTask, openProject, parseTaskFile } from '@cooperationai/core';
 import { testProject, type TestProject } from '../test-project.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -229,30 +229,54 @@ describe('coop worktree', () => {
     }
   });
 
-  it('merges into a versioned .mcp.json tracked by the branch without overwriting owner servers', async () => {
-    const fakeBin = mkdtempSync(join(tmpdir(), 'coop-wt-merge-mcp-bin-'));
+  it('leaves a versioned .mcp.json clean across connect, worktree, and merge (CA-34 DoD)', async () => {
+    const fakeBin = mkdtempSync(join(tmpdir(), 'coop-wt-tracked-mcp-bin-'));
     try {
       mkdirSync(fakeBin, { recursive: true });
       writeFileSync(join(fakeBin, process.platform === 'win32' ? 'claude.cmd' : 'claude'), '');
       p = testProject({}, 'demo', { PATH: fakeBin, PATHEXT: '.EXE;.CMD' });
-      p.write(
-        '.mcp.json',
-        JSON.stringify({ mcpServers: { mine: { command: 'my-mcp', args: [] } } }, null, 2) + '\n',
-      );
+      const ownerMcp =
+        JSON.stringify({ mcpServers: { mine: { command: 'my-mcp', args: [] } } }, null, 2) + '\n';
+      p.write('.mcp.json', ownerMcp);
       p.git('add', '.mcp.json');
       p.git('commit', '-q', '-m', 'track .mcp.json');
-      p.task('CA-07', { title: 'Progress view' });
 
+      // 1. coop connect leaves the tracked .mcp.json untouched and reports what to do.
+      const connected = await p.coop('connect');
+      expect(connected.code).toBe(0);
+      expect(connected.out).toContain('.mcp.json');
+      expect(connected.out).toContain('tracked by git');
+      expect(connected.out).toContain('coop setup --mcp');
+      expect(gitIn(p.root, 'status', '--short').trim()).toBe('');
+      expect(readFileSync(join(p.root, '.mcp.json'), 'utf8').replaceAll('\r\n', '\n')).toBe(
+        ownerMcp,
+      );
+
+      // 2. coop worktree leaves the tracked .mcp.json untouched in the worktree too.
+      p.task('CA-07', { title: 'Progress view', status: 'done' });
       const res = await p.coop('worktree', 'CA-07', '--branch', 'feat/progress-view');
       expect(res.code).toBe(0);
-      expect(res.out).toContain('~ .mcp.json (MCP entry added)');
+      expect(res.out).toContain('= .mcp.json (tracked by git');
+      expect(res.out).toContain('coop setup --mcp');
 
       const wtPath = join(p.root, '..', 'demo-wt', 'CA-07');
-      const mcpJson = JSON.parse(readFileSync(join(wtPath, '.mcp.json'), 'utf8')) as {
-        mcpServers: Record<string, unknown>;
-      };
-      expect(mcpJson.mcpServers['mine']).toEqual({ command: 'my-mcp', args: [] });
-      expect(mcpJson.mcpServers['cooperationai']).toEqual({ command: 'coop', args: ['mcp'] });
+      expect(gitIn(p.root, 'status', '--short').trim()).toBe('');
+      expect(gitIn(wtPath, 'status', '--short').trim()).toBe('');
+      expect(readFileSync(join(wtPath, '.mcp.json'), 'utf8').replaceAll('\r\n', '\n')).toBe(
+        ownerMcp,
+      );
+
+      // 3. Commit work in the worktree and merge from the page (CA-20): not blocked by .mcp.json.
+      writeFileSync(join(wtPath, 'feature.txt'), 'done\n', 'utf8');
+      gitIn(wtPath, 'add', 'feature.txt');
+      gitIn(wtPath, 'commit', '-q', '-m', 'feat: add feature');
+      const project = await openProject(p.root);
+      const merged = await mergeTask(project, 'CA-07', { checks: [] });
+      expect(merged.ok).toBe(true);
+      expect(existsSync(join(p.root, 'feature.txt'))).toBe(true);
+      expect(readFileSync(join(p.root, '.mcp.json'), 'utf8').replaceAll('\r\n', '\n')).toBe(
+        ownerMcp,
+      );
     } finally {
       rmSync(fakeBin, { recursive: true, force: true });
     }
