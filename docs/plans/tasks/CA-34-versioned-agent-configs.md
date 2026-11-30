@@ -18,7 +18,7 @@ estimate: 1d
 branch: fix/versioned-agent-configs
 worktree: C:\dev\CooperationAI-wt\CA-34
 round: 2
-merged:
+merged: 10abd94
 issue:
 blocked_reason:
 ---
