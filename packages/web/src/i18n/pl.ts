@@ -237,6 +237,9 @@ export const pl: Messages = {
   'dispatch.fileOverlap': 'Uwaga — nakładające się pliki z: {tasks}.',
   'dispatch.copyPrompt': 'Kopiuj prompt',
   'dispatch.promptCopied': 'Skopiowano prompt do schowka.',
+  'dispatch.openInApp': 'Otwórz w aplikacji',
+  'dispatch.openInAppLabel': 'Otwórz {id} w {app}',
+  'dispatch.openInAppTooLong': 'Prompt jest za długi na link do aplikacji — użyj Kopiuj prompt.',
 
   // Issues page (CA-18)
   'issues.title': 'Zgłoszenia · {name}',

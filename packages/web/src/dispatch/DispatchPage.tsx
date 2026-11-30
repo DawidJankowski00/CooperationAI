@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { buildDesktopDeepLink } from '@cooperationai/adapters/browser';
 import type { Role } from '@cooperationai/core';
 import type { DispatchSnapshot, DispatchTask, RunRecord, RunsSnapshot } from '../api/contract.js';
 import { useApi, useLoad } from '../api/use-api.js';
@@ -393,6 +394,11 @@ export function DispatchPage() {
                   projectRoot: current.projectPath,
                   worktree: task.worktree,
                 });
+                const deepLink = buildDesktopDeepLink(pairing.agent, prompt, {
+                  folder: task.worktree ?? current.projectPath,
+                });
+                const adapterLabel =
+                  DISPATCH_ADAPTERS.find((a) => a.id === pairing.agent)?.label ?? pairing.agent;
 
                 return (
                   <li key={task.id} className="dispatch-card" data-dispatch-task={task.id}>
@@ -517,9 +523,26 @@ export function DispatchPage() {
 
                     <div className="dispatch-prompt-box">
                       <pre className="dispatch-prompt">{prompt}</pre>
-                      <button type="button" onClick={() => void onCopyPrompt(prompt)}>
-                        {t('dispatch.copyPrompt')}
-                      </button>
+                      <div className="dispatch-prompt-actions">
+                        {deepLink.ok && (
+                          <a
+                            className="button-link"
+                            href={deepLink.url}
+                            aria-label={t('dispatch.openInAppLabel', {
+                              app: adapterLabel,
+                              id: task.id,
+                            })}
+                          >
+                            {t('dispatch.openInApp')}
+                          </a>
+                        )}
+                        <button type="button" onClick={() => void onCopyPrompt(prompt)}>
+                          {t('dispatch.copyPrompt')}
+                        </button>
+                        {!deepLink.ok && deepLink.reason === 'too_long' && (
+                          <span className="muted">{t('dispatch.openInAppTooLong')}</span>
+                        )}
+                      </div>
                     </div>
                   </li>
                 );

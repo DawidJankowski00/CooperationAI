@@ -84,6 +84,39 @@ test.describe('Dispatch page', () => {
     await expect(page).toHaveURL(/\/p\/cooperationai\/tasks\/CA-10$/);
     await expect(page.getByRole('heading', { level: 1, name: /Ręczne zadanie/ })).toBeVisible();
   });
+
+  test('shows Open in app only for agents with a documented desktop link scheme (CA-36)', async ({
+    page,
+  }) => {
+    await page.goto('/p/cooperationai/dispatch');
+    const card08 = page.locator('[data-dispatch-task="CA-08"]');
+    await expect(card08).toBeVisible();
+
+    // Claude Code supports claude-cli://open?q=...&cwd=...
+    await card08.getByLabel('Agent').selectOption('claude-code');
+    const openLink = card08.getByRole('link', { name: 'Open CA-08 in Claude Code' });
+    await expect(openLink).toBeVisible();
+    const href = await openLink.getAttribute('href');
+    expect(href).toMatch(/^claude-cli:\/\/open\?q=/);
+    expect(href).toContain('CA-08');
+    expect(href).toContain('&cwd=');
+    await expect(card08.getByRole('button', { name: 'Copy prompt' })).toBeVisible();
+
+    // Agents without a documented prompt scheme show only Copy prompt.
+    await card08.getByLabel('Agent').selectOption('gemini-cli');
+    await expect(card08.locator('a.button-link')).toHaveCount(0);
+    await expect(card08.getByRole('button', { name: 'Copy prompt' })).toBeVisible();
+
+    await card08.getByLabel('Agent').selectOption('antigravity');
+    await expect(card08.locator('a.button-link')).toHaveCount(0);
+
+    // Polish UI text and accessible name.
+    await card08.getByLabel('Agent').selectOption('claude-code');
+    await page.getByRole('combobox', { name: 'Language' }).selectOption('pl');
+    await expect(card08.getByRole('link', { name: 'Otwórz CA-08 w Claude Code' })).toHaveText(
+      'Otwórz w aplikacji',
+    );
+  });
 });
 
 test.describe('Task page (live server)', () => {
@@ -401,7 +434,7 @@ test.describe('Task page (live server)', () => {
       await expect(page.getByRole('status')).toContainText('Started claude-code on CA-01.');
 
       // Open Task page and verify live output + Stop button.
-      await card.getByRole('link', { name: /CA-01/ }).click();
+      await card.getByRole('link', { name: 'CA-01 Run CLI agent demo' }).click();
       await expect(page.getByRole('heading', { level: 2, name: 'CLI runs' })).toBeVisible();
       await expect(page.getByRole('log')).toContainText('E2E_AGENT_LIVE_OUTPUT');
 
