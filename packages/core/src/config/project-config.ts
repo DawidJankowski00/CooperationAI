@@ -45,6 +45,23 @@ export const runsConfigSchema = z.object({
     .default({ enabled: false, agents: [] }),
 });
 
+/** 24-hour local clock time `HH:MM` (00:00–23:59). */
+export const clockTimeSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'must be a 24-hour clock time HH:MM (00:00–23:59)');
+
+/** Quiet-hours window for owner notifications (main plan §13, CA-35). */
+export const quietHoursSchema = z.object({
+  start: clockTimeSchema,
+  end: clockTimeSchema,
+});
+
+/** Owner notification settings (main plan §13, CA-35). */
+export const notificationsConfigSchema = z.object({
+  toast: z.boolean().default(false),
+  quietHours: quietHoursSchema.nullable().default(null),
+});
+
 export const projectConfigSchema = z.looseObject({
   prefix: z
     .string()
@@ -71,6 +88,10 @@ export const projectConfigSchema = z.looseObject({
     maxParallel: 2,
     permissionFlags: {},
     auto: { enabled: false, agents: [] },
+  }),
+  notifications: notificationsConfigSchema.default({
+    toast: false,
+    quietHours: null,
   }),
   trustedSkillSources: z.array(z.string().min(1)).default([...DEFAULT_TRUSTED_SKILL_SOURCES]),
   port: z.number().int().min(1024).max(65535).default(4747),

@@ -15,6 +15,13 @@ const xmlEscape = (text: string) =>
 const psQuote = (text: string) => `'${text.replace(/'/g, "''")}'`;
 
 /**
+ * Registered Windows AppUserModelID for Windows PowerShell. Windows 10/11 silently drops toasts
+ * sent with an unregistered AppId (such as `"CooperationAI"`) even though PowerShell exits 0.
+ */
+export const WINDOWS_TOAST_APP_ID =
+  '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe';
+
+/**
  * PowerShell script that shows a Windows toast through the built-in WinRT API (no module to
  * install). Text comes from task titles and files written by others, so it is escaped for XML
  * and for PowerShell and never interpolated as code.
@@ -31,7 +38,7 @@ export function windowsToastScript(title: string, message: string): string {
     '$doc = New-Object Windows.Data.Xml.Dom.XmlDocument',
     `$doc.LoadXml(${psQuote(xml)})`,
     '$toast = New-Object Windows.UI.Notifications.ToastNotification $doc',
-    '[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("CooperationAI").Show($toast)',
+    `[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(${psQuote(WINDOWS_TOAST_APP_ID)}).Show($toast)`,
   ].join('\n');
 }
 
