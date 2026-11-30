@@ -14,5 +14,8 @@ export default defineConfig({
   test: {
     include: ['packages/*/src/**/*.test.ts', 'packages/*/lint/**/*.test.ts'],
     setupFiles: ['./vitest.setup.ts'],
+    // Many tests use real git (merges, worktrees, clones) and real HTTP servers: in a full parallel
+    // run on Windows a single test can pass the default 5 s although it takes ~2 s alone.
+    testTimeout: 20_000,
   },
 });
