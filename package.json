@@ -12,7 +12,7 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p packages/web/tsconfig.json",
     "test": "vitest run",
-    "build": "pnpm -r run build",
+    "build": "pnpm -r run build && pnpm --filter cooperationai run bundle:web",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm e2e",
     "e2e": "pnpm --filter @cooperationai/web e2e"
   },

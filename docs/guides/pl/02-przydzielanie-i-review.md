@@ -1,0 +1,58 @@
+# 2. Przydzielanie zadań, worktree, review i merge
+
+[English version](../en/02-dispatch-and-review.md) · [Wszystkie poradniki](README.md)
+
+## Widoki w aplikacji webowej (`coop serve --open`)
+
+- **O projekcie** — podsumowanie projektu, wykryty stack, link do repozytorium, podłączeni agenci.
+- **Postęp** — procent zmergowanych zadań, karty agentów (kto co robi: aktywny / wolny / nieaktywny), sekcja **Twój ruch** (otwarte pytania, zadania do merge, zablokowane lub proponowane) oraz kolejka pozostałych zadań.
+- **Graf** — graf zależności z kolorami stanów, ścieżką krytyczną, epikami, zoom/dopasowanie i podglądem szczegółów po kliknięciu.
+- **Przydzielanie (Dispatch)** — gotowe zadania (`READY`), ostrzeżenia o nakładających się plikach, prompty do skopiowania, **Otwórz w aplikacji**, **Uruchom** dla agentów CLI, **Auto-przydzielanie**, skrzynka propozycji od agentów oraz prompty do planowania.
+- **Uruchomienia (Runs)** — historia uruchomień i metryki per agent i per zadanie (czas trwania, wyniki, rundy review, tokeny gdy narzędzie je raportuje).
+
+## Przekazywanie zadania agentowi
+
+1. Otwórz **Przydzielanie** i wybierz gotowe zadanie (zależności zmergowane, brak konfliktu plików z zadaniami w toku).
+2. Wybierz agenta i kliknij:
+   - **Kopiuj prompt** — wklej do czatu dowolnego agenta;
+   - **Otwórz w aplikacji** — otwiera aplikację desktopową agenta, gdy wspiera ona deep link;
+   - **Uruchom** — uruchamia agenta CLI w trybie headless w worktree zadania (dostępne dla narzędzi z potwierdzonym w dokumentacji przekazywaniem promptu przez stdin: Claude Code, Gemini CLI, Codex).
+3. Przed pisaniem kodu utwórz izolowany worktree zadania:
+
+   ```powershell
+   coop worktree CA-07
+   ```
+
+   Tworzy `<repo>-wt\CA-07` na nowej gałęzi `<type>/<name>` z wykluczonymi plikami instrukcji, MCP i skillami. Agenci pracują wyłącznie w worktree zadania i commitują lokalnie.
+
+## Zasada review innej rodziny modeli
+
+- Każde zadanie przechodzi cykl `todo → in_progress → review → done` (z maksymalnie jedną rundą `repair`, zanim trafi do `blocked` po decyzję właściciela).
+- **Agent nigdy nie może recenzować zadania napisanego przez własną rodzinę modeli** (`claude`, `gemini`, `gpt`, …), niezależnie od tego, w jakim edytorze czy CLI działa.
+- Regułę egzekwuje serwer MCP (`coop mcp`), CLI (`coop review`) oraz strona webowa.
+
+## Merge ze strony
+
+Tylko właściciel merguje zadania do `main`. Gdy zadanie ma status `done`:
+1. Otwórz stronę zadania (lub **Postęp → Twój ruch**).
+2. Kliknij **Scal (Merge)**.
+3. CooperationAI uruchamia lokalne sprawdzenia `checks` z `.coop/config.json` (domyślnie `pnpm check`), wykonuje `git merge --no-ff`, zapisuje SHA w polu `merged:`, usuwa worktree zadania i zamyka powiązane zgłoszenie GitHub. Jeśli któreś sprawdzenie nie przejdzie, merge jest blokowany z pełnym logiem błędu.
+
+## Auto-przydzielanie (domyślnie wyłączone)
+
+W panelu **Przydzielanie → Auto-przydzielanie** możesz wybrać dozwolonych agentów i włączać / pauzować automat. Włączony automat uruchamia najpierw review (wyłącznie innej rodziny modeli), potem naprawy (tylko do autora zadania), a na końcu gotowe zadania po krokach bez konfliktów plików — nigdy powyżej `runs.maxParallel` i nigdy bez automatycznego merge.
+
+## Powiadomienia Windows (toast) i godziny ciszy
+
+W `.coop/config.json` możesz włączyć powiadomienia systemowe Windows podczas działania `coop serve`:
+
+```json
+{
+  "notifications": {
+    "toast": true,
+    "quietHours": { "start": "22:00", "end": "07:00" }
+  }
+}
+```
+
+Powiadomienia są domyślnie wyłączone (`toast: false`), działają wyłącznie na Windows i są wstrzymywane w godzinach ciszy (`HH:MM` w formacie 24-godzinnym, okno może przechodzić przez północ) aż do ich zakończenia.

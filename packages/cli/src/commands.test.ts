@@ -1,12 +1,13 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { openProject } from '@cooperationai/core';
-import { startProgressServer } from './serve.js';
+import { openProject, registerProject } from '@cooperationai/core';
+import { resolveBundledWebDistDir, startCoopServer, startProgressServer } from './serve.js';
 import { NOW, testProject, type TestProject } from './test-project.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -316,6 +317,107 @@ describe('serve', () => {
       expect((await get(`${url}nope`)).status).toBe(404);
     } finally {
       server.close();
+    }
+  });
+
+  it('resolves bundled web/index.html first and serves the full app + API (CA-22)', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'coop-bundle-'));
+    try {
+      const fakeDist = join(tmp, 'pkg', 'dist');
+      const fakeWeb = join(fakeDist, 'web');
+      mkdirSync(fakeWeb, { recursive: true });
+      writeFileSync(
+        join(fakeWeb, 'index.html'),
+        '<!doctype html><html><head><title>CooperationAI</title></head><body>ok</body></html>',
+      );
+      expect(resolveBundledWebDistDir(fakeDist)).toBe(fakeWeb);
+      expect(resolveBundledWebDistDir(join(tmp, 'empty'))).toBeNull();
+
+      p = fixture();
+      const env = { COOP_CONFIG_DIR: join(tmp, 'registry') };
+      const { server, url } = await startCoopServer({
+        project: await openProject(p.root),
+        port: 0,
+        env,
+        now: () => NOW,
+        webDistDir: fakeWeb,
+      });
+      try {
+        const html = await get(`${url}/`);
+        expect(html.status).toBe(200);
+        expect(html.body).toContain('<meta name="coop-token"');
+        expect(html.body).toContain('<title>CooperationAI</title>');
+
+        const projects = await get(`${url}/api/v1/projects`);
+        expect(projects.status).toBe(200);
+        expect(projects.body).toContain(p.root.split(/[/\\]/).pop() ?? '');
+
+        expect((await get(`${url}/`, 'evil.example:80')).status).toBe(403);
+      } finally {
+        await server.close();
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('does not hide or duplicate a registered project when two projects share a folder name (CA-22)', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'coop-same-name-'));
+    try {
+      const regEnv = { COOP_CONFIG_DIR: join(tmp, 'registry') };
+      const first = join(tmp, 'a', 'app');
+      const second = join(tmp, 'b', 'app');
+      const third = join(tmp, 'c', 'app');
+      for (const dir of [first, second, third]) {
+        mkdirSync(join(dir, '.coop', 'tasks'), { recursive: true });
+      }
+      await registerProject({ path: first, name: 'app' }, { env: regEnv });
+      await registerProject({ path: second, name: 'app' }, { env: regEnv });
+      p = fixture();
+
+      // Serving inside `b/app` (registered as `app-2`) keeps `app` pointing to `a/app`.
+      const srv1 = await startCoopServer({
+        project: await openProject(second),
+        port: 0,
+        env: regEnv,
+        now: () => NOW,
+        webDistDir: null,
+      });
+      try {
+        const list = JSON.parse((await get(`${srv1.url}/api/v1/projects`)).body) as {
+          id: string;
+        }[];
+        expect(list.map((x) => x.id)).toEqual(['app', 'app-2']);
+        const about1 = JSON.parse((await get(`${srv1.url}/api/v1/projects/app/about`)).body) as {
+          path: string;
+        };
+        const about2 = JSON.parse((await get(`${srv1.url}/api/v1/projects/app-2/about`)).body) as {
+          path: string;
+        };
+        expect(about1.path.toLowerCase()).toBe(first.toLowerCase());
+        expect(about2.path.toLowerCase()).toBe(second.toLowerCase());
+      } finally {
+        await srv1.server.close();
+      }
+
+      // Serving inside an unregistered `c/app` picks a non-colliding id (`app-3`).
+      const srv2 = await startCoopServer({
+        project: await openProject(third),
+        port: 0,
+        env: regEnv,
+        now: () => NOW,
+        webDistDir: null,
+      });
+      try {
+        const list = JSON.parse((await get(`${srv2.url}/api/v1/projects`)).body) as {
+          id: string;
+        }[];
+        expect(list.map((x) => x.id).sort()).toEqual(['app', 'app-2', 'app-3']);
+      } finally {
+        await srv2.server.close();
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
     }
   });
 });
