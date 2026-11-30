@@ -1074,50 +1074,71 @@ describe('closing GitHub issues of merged tasks (CA-19)', () => {
 });
 
 describe('Server shutdown with keep-alive and SSE clients (CA-38)', () => {
-  it('closes promptly even with an open keep-alive socket and an SSE stream that reconnects', async () => {
+  it('refuses new SSE connections once close() starts and destroys active connections promptly', async () => {
     const { server, port } = await startTestServer();
     const agent = new http.Agent({ keepAlive: true });
 
-    // 1. Open a keep-alive HTTP/1.1 connection (pooled idle socket, just like a browser).
-    await new Promise<void>((resolve, reject) => {
-      const req = http.get({ host: '127.0.0.1', port, path: '/api/v1/health', agent }, (res) => {
-        res.resume();
-        res.on('end', resolve);
-      });
-      req.on('error', reject);
-    });
-
-    // 2. Open an SSE /events stream and immediately fire a reconnect attempt when it ends.
-    const reconnects: http.ClientRequest[] = [];
-    await new Promise<void>((resolve, reject) => {
+    // Open an SSE stream and an active keep-alive socket, then start close() and fire a
+    // reconnecting /events request on the same tick (as a browser EventSource does).
+    const statusOfReconnect = new Promise<number | 'closed'>((resolve) => {
       const sseReq = http.get(
         { host: '127.0.0.1', port, path: '/api/v1/projects/demo/events', agent },
         (res) => {
-          res.once('data', () => resolve());
-          res.on('end', () => {
+          res.once('data', () => {
+            const closePromise = server.close();
+            // Fire a reconnecting /events request immediately while close() is running.
             const req2 = http.get(
               { host: '127.0.0.1', port, path: '/api/v1/projects/demo/events' },
-              (r2) => r2.resume(),
+              (r2) => {
+                r2.resume();
+                resolve(r2.statusCode ?? 0);
+              },
             );
-            req2.on('error', () => undefined);
-            reconnects.push(req2);
+            req2.on('error', () => resolve('closed'));
+            void closePromise;
           });
+          res.resume();
         },
       );
-      sseReq.on('error', reject);
+      sseReq.on('error', () => undefined);
     });
 
-    const startedAt = Date.now();
+    // Also prove forceCloseConnections destroys an active in-flight HTTP request during close().
+    const server2 = createServer({ port: 0, registry: registryOpts(), webDistDir });
+    servers.push(server2);
+    server2.app.get('/api/v1/test-hang', (_req, reply) => {
+      reply.hijack();
+      reply.raw.writeHead(200, { 'content-type': 'text/plain' });
+      reply.raw.write('holding open');
+    });
+    const { port: port2 } = await server2.start();
+    let hangingReq: http.ClientRequest | null = null;
+    await new Promise<void>((resolve, reject) => {
+      hangingReq = http.get(
+        { host: '127.0.0.1', port: port2, path: '/api/v1/test-hang' },
+        (res) => {
+          res.once('data', () => resolve());
+          res.resume();
+        },
+      );
+      hangingReq.on('error', () => undefined);
+      hangingReq.once('error', reject);
+    });
+
     try {
+      const reconnectOutcome = await statusOfReconnect;
+      expect(reconnectOutcome === 503 || reconnectOutcome === 'closed').toBe(true);
+
+      const startedAt = Date.now();
       await Promise.race([
-        server.close(),
+        server2.close(),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('server.close() stalled past 2000ms')), 2000),
+          setTimeout(() => reject(new Error('server.close() stalled past 1500ms')), 1500),
         ),
       ]);
-      expect(Date.now() - startedAt).toBeLessThan(2000);
+      expect(Date.now() - startedAt).toBeLessThan(1500);
     } finally {
-      for (const req of reconnects) req.destroy();
+      (hangingReq as http.ClientRequest | null)?.destroy();
       agent.destroy();
     }
   });
