@@ -18,7 +18,7 @@ estimate: 1d
 branch: feat/notifications-wiring
 worktree: C:\dev\CooperationAI-wt\CA-35
 round: 1
-merged:
+merged: bd67e53
 issue:
 blocked_reason:
 ---

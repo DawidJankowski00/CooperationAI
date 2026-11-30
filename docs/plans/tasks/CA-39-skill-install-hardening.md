@@ -18,7 +18,7 @@ estimate: 0.5d
 branch: fix/skill-install-hardening
 worktree: C:\dev\CooperationAI-wt\CA-39
 round: 1
-merged:
+merged: 6bc50e9
 issue:
 blocked_reason:
 ---
