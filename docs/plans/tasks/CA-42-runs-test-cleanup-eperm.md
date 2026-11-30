@@ -5,19 +5,19 @@ area: Release
 kind: task
 parent:
 origin: agent:claude-code
-status: todo
+status: done
 assignee:
-author:
-author_family:
-reviewer:
-reviewer_family:
+author: antigravity
+author_family: gemini
+reviewer: claude-code
+reviewer_family: claude
 depends_on: []
 blocked_by: []
-files: [packages/server/src/runs/run-manager.test.ts]
+files: [packages/server/src/runs/run-manager.test.ts, packages/server/src/dispatch/simulation.test.ts, packages/server/src/server.test.ts]
 estimate: 0.5d
-branch:
-worktree:
-round: 0
+branch: fix/runs-test-cleanup-eperm
+worktree: C:\dev\CooperationAI-wt\CA-42
+round: 1
 merged:
 issue:
 blocked_reason:
@@ -33,9 +33,9 @@ Plan: [00-main-plan.md](../00-main-plan.md) §3 (checks). Common definition of d
 
 ## Scope
 
-- [ ] Cleanup that tolerates a short-lived lock: `rmSync` with `maxRetries`/`retryDelay` (as the e2e specs do since CA-38), and/or wait until the killed PIDs are gone before removing the folder
-- [ ] The same for the other `.coop/runs` tests that spawn agents
-- [ ] The test still fails when a child process really survives (the DoD guard of CA-30 stays proven)
+- [x] Cleanup that tolerates a short-lived lock: `rmSync` with `maxRetries`/`retryDelay` (as the e2e specs do since CA-38), and/or wait until the killed PIDs are gone before removing the folder
+- [x] The same for the other `.coop/runs` tests that spawn agents
+- [x] The test still fails when a child process really survives (the DoD guard of CA-30 stays proven)
 
 ## Definition of done (besides the common one)
 
@@ -44,6 +44,46 @@ Plan: [00-main-plan.md](../00-main-plan.md) §3 (checks). Common definition of d
 
 ## Log (author)
 
-<!-- what was done (tick the scope items), decisions, sabotage proofs, local check results -->
+### Changes (`fix/runs-test-cleanup-eperm`, commit `832e410`)
+
+- `packages/server/src/runs/run-manager.test.ts:61`: updated `afterEach` `rmSync` to `{ recursive: true, force: true, maxRetries: 15, retryDelay: 100 }` so short-lived Windows file/directory handles after killing a child process tree do not trigger `EPERM`.
+- `packages/server/src/server.test.ts:133`: applied the same `{ recursive: true, force: true, maxRetries: 15, retryDelay: 100 }` to `afterEach` cleanup (covers the `Headless CLI agent runs endpoints (CA-30)` test).
+- `packages/server/src/dispatch/simulation.test.ts:90`: aligned its `rmSync` retry window to `maxRetries: 15, retryDelay: 100`.
+
+### 20x consecutive run check (DoD, Windows)
+
+Ran `pnpm exec vitest run packages/server/src/runs` 20 times in a row:
+```
+Run 1/20: PASS ... Run 20/20: PASS
+ALL_20_PASSED=20
+```
+0 failures, 0 `EPERM`.
+
+### Sabotage proof (CA-30 single-PID kill, post-commit `832e410`)
+
+Removed `'/T'` from `taskkill` in `packages/server/src/runs/process-tree.ts:26` (`['/PID', String(pid), '/F']`) and ran:
+```
+pnpm exec vitest run packages/server/src/runs/run-manager.test.ts -t "stop terminates the agent"
+```
+Result (`SABOTAGE_EXIT=1`):
+```
+FAIL  packages/server/src/runs/run-manager.test.ts > RunManager (CA-30) > stop terminates the agent and leaves no child process alive (DoD)
+Error: Timed out after 2500ms waiting for condition.
+ ❯ packages/server/src/runs/run-manager.test.ts:338:7
+```
+Restored with `git checkout -- packages/server/src/runs/process-tree.ts`, `git status --short` clean.
+
+### Local checks
+
+- Full `pnpm check` (`E2E_PORT=4342`): exit code 0 (`eslint`, `prettier --check`, `tsc`, `vitest` 45/45 files / 1037 tests, `build` + `bundle:web`, Playwright E2E **39/39 passed** in 25.4 s).
 
 <!-- Review rounds are appended below by the reviewer: "## Review round N (agent, family)" -->
+
+## Review round 1 (claude-code, claude)
+
+Verdict: **done**. Reviewed `832e410` (`git diff main...HEAD`, 3 test files, one line each).
+
+- The CA-30 guard stays proven: the author's sabotage repeated (`'/T'` removed from `taskkill` in `process-tree.ts`) → `stop terminates the agent and leaves no child process alive (DoD)` fails; restored, `cmp` identical.
+- `pnpm exec vitest run packages/server` 5 times in a row: 60/60 each, no `EPERM`.
+- Nit: Node's `rmSync` waits `retryDelay` × the try number, so 15 tries can wait up to ~12 s in total, above vitest's default 10 s hook timeout. A lock that long would show as a hook timeout instead of `EPERM`, still red, so it is not a problem in practice.
+- Nit: `server.test.ts` and `simulation.test.ts` are outside `files`; they are the same one-line change, so accepted.
