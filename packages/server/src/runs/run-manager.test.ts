@@ -58,7 +58,7 @@ async function waitFor(fn: () => boolean, timeoutMs = 8000): Promise<void> {
 afterEach(() => {
   while (tempDirs.length) {
     const dir = tempDirs.pop();
-    if (dir) rmSync(dir, { recursive: true, force: true });
+    if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 });
   }
 });
 
