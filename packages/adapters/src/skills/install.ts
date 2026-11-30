@@ -41,6 +41,8 @@ export interface InstallSkillsOptions {
   sourceDir?: string;
   /** Which skills to install (default: `PROJECT_SKILLS`). */
   names?: readonly string[];
+  /** Write `.coop/skills.lock.json` inside `root` (default: `true`; set `false` for worktrees). */
+  writeLock?: boolean;
 }
 
 export function readSkillsLock(root: string): SkillsLock {
@@ -134,11 +136,13 @@ export async function installOwnSkills(
       lock.skills[name] = { source: 'cooperationai', hash, paths: [...paths].sort() };
   }
 
-  const text = `${JSON.stringify(lock, null, 2)}\n`;
-  const lockFile = join(root, SKILLS_LOCK_FILE);
-  if (!existsSync(lockFile) || readFileSync(lockFile, 'utf8') !== text) {
-    await mkdir(dirname(lockFile), { recursive: true });
-    await writeFileAtomic(lockFile, text);
+  if (options.writeLock !== false) {
+    const text = `${JSON.stringify(lock, null, 2)}\n`;
+    const lockFile = join(root, SKILLS_LOCK_FILE);
+    if (!existsSync(lockFile) || readFileSync(lockFile, 'utf8') !== text) {
+      await mkdir(dirname(lockFile), { recursive: true });
+      await writeFileAtomic(lockFile, text);
+    }
   }
   return report;
 }

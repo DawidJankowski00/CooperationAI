@@ -18,7 +18,11 @@ export interface TestProject {
 
 export const NOW = new Date('2026-11-29T12:00:00Z');
 
-export function testProject(config: Record<string, unknown> = {}, name = 'demo'): TestProject {
+export function testProject(
+  config: Record<string, unknown> = {},
+  name = 'demo',
+  extraEnv: NodeJS.ProcessEnv = {},
+): TestProject {
   const base = mkdtempSync(join(tmpdir(), 'coop-cli-'));
   const root = join(base, name);
   mkdirSync(join(root, '.coop', 'tasks'), { recursive: true });
@@ -52,6 +56,8 @@ export function testProject(config: Record<string, unknown> = {}, name = 'demo')
         HOME: join(base, 'fake-home'),
         USERPROFILE: join(base, 'fake-home'),
         COOP_CONFIG_DIR: join(base, 'fake-config'),
+        PATH: '',
+        ...extraEnv,
       },
       stdout: (t) => (out += t),
       stderr: (t) => (err += t),
