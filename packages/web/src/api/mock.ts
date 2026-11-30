@@ -1,11 +1,13 @@
 import type { CoopEvent, TaskStatus } from '@cooperationai/core';
 import {
   ApiError,
+  type AgentTaskApprovalSettings,
   type ApiClient,
   type DispatchSnapshot,
   type DispatchTask,
   type GraphData,
   type ImportIssuesResponse,
+  type InboxTask,
   type IssueItem,
   type ProgressSnapshot,
   type ProjectAbout,
@@ -593,7 +595,76 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
     return { store, task };
   };
 
+  // The owner's inbox (CA-23): what was seen, and the approval setting, per project.
+  const seenByProject = new Map<string, Set<string>>(projects.map((p) => [p.id, new Set()]));
+  const approvalByProject = new Map<string, AgentTaskApprovalSettings>(
+    projects.map((p) => [p.id, { requireApproval: false, requireApprovalForFirstPlan: true }]),
+  );
+  const inboxTask = (t: DispatchTask): InboxTask => ({
+    id: t.id,
+    title: t.title,
+    kind: t.kind,
+    status: t.status,
+    origin: t.origin,
+    parent: t.parent,
+    estimate: t.estimate,
+    depends_on: t.depends_on,
+    area: t.area,
+  });
+
   return {
+    getInbox: (projectId) => {
+      const store = stateByProject.get(projectId);
+      const seen = seenByProject.get(projectId);
+      const agentTasks = approvalByProject.get(projectId);
+      if (!store || !seen || !agentTasks) return Promise.resolve(null);
+      return Promise.resolve({
+        proposed: store.tasks.filter((t) => t.status === 'proposed').map(inboxTask),
+        newFromAgent: store.tasks
+          .filter(
+            (t) =>
+              t.origin.startsWith('agent:') &&
+              t.status !== 'proposed' &&
+              !t.merged &&
+              !seen.has(t.id),
+          )
+          .map(inboxTask),
+        agentTasks: { ...agentTasks },
+      });
+    },
+    inboxAction: (projectId, action, ids) => {
+      const store = stateByProject.get(projectId);
+      const seen = seenByProject.get(projectId);
+      if (!store || !seen) return Promise.reject(new ApiError('Project not found.', 404));
+      const wanted = ids.map((id) => id.trim().toUpperCase());
+      if (wanted.length === 0) return Promise.reject(new ApiError('ids: Too small', 400));
+      for (const id of wanted) {
+        const task = store.tasks.find((t) => t.id === id);
+        if (!task) return Promise.reject(new ApiError(`There is no task ${id}.`, 404));
+        if (action !== 'seen' && task.status !== 'proposed')
+          return Promise.reject(new ApiError(`${id} is ${task.status}, not a proposal.`, 409));
+      }
+      if (action === 'reject') {
+        store.tasks = store.tasks.filter((t) => !wanted.includes(t.id));
+      } else {
+        for (const id of wanted) {
+          const task = store.tasks.find((t) => t.id === id);
+          if (action === 'accept' && task) {
+            task.status = 'todo';
+            task.state = 'ready';
+          }
+          seen.add(id);
+        }
+      }
+      return Promise.resolve(wanted);
+    },
+    setAgentTaskApproval: (projectId, change) => {
+      const current = approvalByProject.get(projectId);
+      if (!current) return Promise.reject(new ApiError('Project not found.', 404));
+      const next = { ...current, ...change };
+      approvalByProject.set(projectId, next);
+      return Promise.resolve({ ...next });
+    },
     listProjects: () => Promise.resolve(projects.map(({ id, name }) => ({ id, name }))),
     getAbout: (projectId) => Promise.resolve(projects.find((p) => p.id === projectId) ?? null),
     getProgressSnapshot: (projectId) => Promise.resolve(MOCK_PROGRESS[projectId] ?? null),

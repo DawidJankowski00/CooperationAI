@@ -16,7 +16,9 @@
   },
   "devDependencies": {
     "@cooperationai/core": "workspace:*",
+    "@cooperationai/mcp": "workspace:*",
     "@cooperationai/server": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@playwright/test": "^1.65.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

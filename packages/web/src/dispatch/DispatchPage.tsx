@@ -5,6 +5,8 @@ import type { DispatchSnapshot, DispatchTask } from '../api/contract.js';
 import { useApi, useLoad } from '../api/use-api.js';
 import { NotFound } from '../app/common.js';
 import { useI18n } from '../i18n/i18n.js';
+import { InboxPanel } from './InboxPanel.js';
+import { PlanPanel } from './PlanPanel.js';
 import { buildAdapterPrompt, checkAssignmentRules, DISPATCH_ADAPTERS } from './prompts.js';
 
 const FAMILIES = ['claude', 'gemini', 'gpt'] as const;
@@ -193,6 +195,17 @@ export function DispatchPage() {
           {actionError}
         </p>
       )}
+
+      <InboxPanel
+        projectId={projectId}
+        revision={revision}
+        onChanged={() => setRevision((r) => r + 1)}
+      />
+      <PlanPanel
+        projectPath={current.projectPath}
+        firstPlan={current.tasks.length === 0}
+        onCopy={onCopyPrompt}
+      />
 
       {creating && (
         <section aria-labelledby="dispatch-new-task-heading" className="task-edit-panel">
