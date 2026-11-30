@@ -214,6 +214,9 @@ importers:
       '@cooperationai/mcp':
         specifier: workspace:*
         version: link:../mcp
+      '@cooperationai/server':
+        specifier: workspace:*
+        version: link:../server
     devDependencies:
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2

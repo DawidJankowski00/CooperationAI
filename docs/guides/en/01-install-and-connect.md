@@ -1,0 +1,91 @@
+# 1. Install and connect a project
+
+[Polska wersja](../pl/01-instalacja-i-polaczenie.md) · [All guides](README.md)
+
+## Requirements
+
+- **Node.js 24+** (`.nvmrc`: 26)
+- **git** on `PATH`
+- Optional: **GitHub CLI (`gh`)** signed in if you want to import and close GitHub issues
+
+## Install `coop`
+
+### From a local clone (works now)
+
+```powershell
+git clone https://github.com/DawidJankowski00/CooperationAI.git
+cd CooperationAI
+pnpm install --frozen-lockfile
+pnpm build
+pnpm --filter cooperationai link --global
+```
+
+Verify:
+
+```powershell
+coop --help
+```
+
+### With `npx` from GitHub (once the repository is public)
+
+```powershell
+npx -y github:DawidJankowski00/CooperationAI --help
+```
+
+## Connect a project
+
+You can connect any repository in two ways: by **one command** or by **one sentence in an agent chat**.
+
+### Option A — by command (`coop connect`)
+
+- **Existing git repository:**
+
+  ```powershell
+  cd C:\dev\my-project
+  coop connect
+  ```
+
+- **Brand-new folder (not a git repository yet):**
+
+  ```powershell
+  mkdir C:\dev\new-app
+  cd C:\dev\new-app
+  coop connect --init-git
+  ```
+
+- **Clone from a git URL and connect:**
+
+  ```powershell
+  coop connect https://github.com/owner/repo.git --into C:\dev\repo
+  ```
+
+What `coop connect` creates (and excludes locally in `.git/info/exclude`, so `git status` stays clean):
+- `.coop/config.json`, `.coop/plan.md`, `.coop/tasks/_template.md`, `.coop/AGENTS.md`
+- instruction stubs (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) pointing to `.coop/AGENTS.md` (if a file already exists in git, a small managed block is appended; nothing is overwritten)
+- untracked agent MCP configs (`.mcp.json`, `.codex/config.toml`, `opencode.json`, …) and CooperationAI's own skills (`coop-workflow`, `coop-plan`, `coop-skill-scout`). Git-tracked agent configs are left untouched and reported with instructions.
+- registers the project in your machine registry (`%APPDATA%\CooperationAI\projects.json` on Windows)
+
+### Option B — by one sentence in an agent chat
+
+Run `coop setup` once on your computer:
+
+```powershell
+coop setup
+```
+
+(Add `--mcp` if you also want CooperationAI's MCP server registered globally in your agent tools; `--remove` undoes everything cleanly.)
+
+Then open any agent chat (Claude Code, Antigravity, Gemini CLI, Codex, OpenCode) in your project folder and say:
+
+> **"Connect CooperationAI to this project"**
+
+The agent loads the global `coop-connect` skill, runs `coop connect` for you, and offers to draft the initial plan.
+
+## Check the setup and open the web app
+
+```powershell
+coop doctor
+coop serve --open
+```
+
+`coop serve` starts the local server on `http://127.0.0.1:4747` (or the next free port) with the bundled web app. Stop it any time with `Ctrl+C`.

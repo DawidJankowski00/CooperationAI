@@ -18,7 +18,7 @@ import { formatSetupReport, setupMachine } from './setup/index.js';
 import { createTaskWorktree, formatWorktreeReport } from './worktree/worktree.js';
 import { CliError, EXIT, type ExitCode, type Io } from './io.js';
 import { writeProgress } from './progress.js';
-import { openBrowser, startProgressServer } from './serve.js';
+import { openBrowser, startCoopServer } from './serve.js';
 
 const EXIT_BY_KIND = {
   refused: EXIT.refused,
@@ -151,6 +151,39 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
       });
       return EXIT.ok;
     }
+    if (command === 'serve') {
+      let project = null;
+      try {
+        project = await openProject(io.cwd, values.project);
+      } catch (error) {
+        if (values.project) throw error;
+      }
+      const port = values.port === undefined ? (project?.config.port ?? 4747) : Number(values.port);
+      if (!Number.isInteger(port) || port < 0 || port > 65535)
+        throw new CliError(EXIT.usage, `--port must be a port number, not "${values.port}".`);
+      const {
+        server,
+        url,
+        port: actualPort,
+      } = await startCoopServer({
+        project,
+        port,
+        env: io.env,
+        now: io.now,
+      });
+      print({ url, port: actualPort }, `CooperationAI on ${url} (Ctrl+C stops it).\n`);
+      if (values.open) openBrowser(url);
+      await new Promise<void>((resolveStop) => {
+        const stop = () => {
+          process.off('SIGINT', stop);
+          process.off('SIGTERM', stop);
+          void server.close().finally(resolveStop);
+        };
+        process.on('SIGINT', stop);
+        process.on('SIGTERM', stop);
+      });
+      return EXIT.ok;
+    }
     const project = await openProject(io.cwd, values.project);
     const agentActor = (): Actor & { kind: 'agent' } => {
       const agent = resolveAgent(values.as, values.family, io.env);
@@ -234,15 +267,6 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
           `${view.progress.percent} % merged (${view.progress.mergedDays} of ${view.progress.totalDays} d). Wrote ${md} and ${html}.\n`,
         );
         return EXIT.ok;
-      }
-      case 'serve': {
-        const port = values.port === undefined ? project.config.port : Number(values.port);
-        if (!Number.isInteger(port) || port < 0 || port > 65535)
-          throw new CliError(EXIT.usage, `--port must be a port number, not "${values.port}".`);
-        const { url } = await startProgressServer(project, port, io.now);
-        print({ url }, `Progress page on ${url} (Ctrl+C stops it).\n`);
-        if (values.open) openBrowser(url);
-        return new Promise(() => undefined);
       }
       case 'take':
         return await step({ type: 'take' }, agentActor());

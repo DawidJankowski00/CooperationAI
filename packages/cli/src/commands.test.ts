@@ -1,12 +1,13 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openProject } from '@cooperationai/core';
-import { startProgressServer } from './serve.js';
+import { resolveBundledWebDistDir, startCoopServer, startProgressServer } from './serve.js';
 import { NOW, testProject, type TestProject } from './test-project.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -316,6 +317,47 @@ describe('serve', () => {
       expect((await get(`${url}nope`)).status).toBe(404);
     } finally {
       server.close();
+    }
+  });
+
+  it('resolves bundled web/index.html first and serves the full app + API (CA-22)', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'coop-bundle-'));
+    try {
+      const fakeDist = join(tmp, 'pkg', 'dist');
+      const fakeWeb = join(fakeDist, 'web');
+      mkdirSync(fakeWeb, { recursive: true });
+      writeFileSync(
+        join(fakeWeb, 'index.html'),
+        '<!doctype html><html><head><title>CooperationAI</title></head><body>ok</body></html>',
+      );
+      expect(resolveBundledWebDistDir(fakeDist)).toBe(fakeWeb);
+      expect(resolveBundledWebDistDir(join(tmp, 'empty'))).toBeNull();
+
+      p = fixture();
+      const env = { COOP_CONFIG_DIR: join(tmp, 'registry') };
+      const { server, url } = await startCoopServer({
+        project: await openProject(p.root),
+        port: 0,
+        env,
+        now: () => NOW,
+        webDistDir: fakeWeb,
+      });
+      try {
+        const html = await get(`${url}/`);
+        expect(html.status).toBe(200);
+        expect(html.body).toContain('<meta name="coop-token"');
+        expect(html.body).toContain('<title>CooperationAI</title>');
+
+        const projects = await get(`${url}/api/v1/projects`);
+        expect(projects.status).toBe(200);
+        expect(projects.body).toContain(p.root.split(/[/\\]/).pop() ?? '');
+
+        expect((await get(`${url}/`, 'evil.example:80')).status).toBe(403);
+      } finally {
+        await server.close();
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
     }
   });
 });

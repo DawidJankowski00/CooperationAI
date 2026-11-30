@@ -1,8 +1,11 @@
 {
   "name": "cooperationai",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "description": "Local web app and CLI coordinating AI coding agents on one project",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -16,18 +19,21 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json"
+    "build": "tsc -p tsconfig.build.json",
+    "bundle:web": "node scripts/bundle-web.mjs"
   },
   "dependencies": {
     "@cooperationai/adapters": "workspace:*",
     "@cooperationai/core": "workspace:*",
-    "@cooperationai/mcp": "workspace:*"
+    "@cooperationai/mcp": "workspace:*",
+    "@cooperationai/server": "workspace:*"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "tsx": "^4.23.15"
   },
   "bin": {
-    "coop": "./dist/bin.js"
+    "coop": "./dist/bin.js",
+    "cooperationai": "./dist/bin.js"
   }
 }
