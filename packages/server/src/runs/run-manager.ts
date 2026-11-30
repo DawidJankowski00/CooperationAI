@@ -8,6 +8,7 @@ import {
   adapterById,
   adapterSupportsHeadless,
   buildHeadlessCommand,
+  headlessStatus,
 } from '@cooperationai/adapters';
 import {
   authorFamily,
@@ -96,6 +97,11 @@ function makeRunId(taskId: string, now: Date): string {
 function normalizeForCompare(p: string): string {
   const resolved = resolve(p).replaceAll('\\', '/').replace(/\/+$/, '');
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/** Quotes one argument for a cmd.exe line; the caller has refused `"` and other metacharacters. */
+function quoteForCmd(arg: string): string {
+  return arg === '' || /\s/.test(arg) ? `"${arg}"` : arg;
 }
 
 /**
@@ -206,6 +212,14 @@ export class RunManager {
     if (!adapterSupportsHeadless(agentId)) {
       throw new ServerActionError(400, `Agent "${agentId}" does not support headless CLI runs.`);
     }
+    // Only commands confirmed by the agent's docs are started (CA-40).
+    const status = headlessStatus(agentId);
+    if (!status.startable) {
+      throw new ServerActionError(
+        400,
+        `"${agentId}" cannot be started from the page yet: ${status.reason}. Use Copy prompt.`,
+      );
+    }
 
     const adapter = adapterById(agentId);
     const family = (input.family?.trim() || adapter?.defaultFamily || 'other').toLowerCase();
@@ -284,8 +298,19 @@ export class RunManager {
         }
       }
     }
+    if (isBatch && /["%\r\n]/.test(resolved)) {
+      throw new ServerActionError(
+        400,
+        `The path of "${built.command}" (${resolved}) contains characters unsafe for Windows .cmd execution.`,
+      );
+    }
     const spawnCmd = isBatch ? (env['ComSpec'] ?? 'cmd.exe') : resolved;
-    const spawnArgs = isBatch ? ['/d', '/c', resolved, ...fullArgs] : fullArgs;
+    // A .cmd shim runs through cmd.exe. The whole command line is quoted once more (`/s /c ""…""`),
+    // so a path with spaces and an argument with spaces (the fixed -p query) both survive: without
+    // it, cmd.exe strips the first and last quote of the line (CA-40).
+    const spawnArgs = isBatch
+      ? ['/d', '/s', '/c', `"${[resolved, ...fullArgs].map(quoteForCmd).join(' ')}"`]
+      : fullArgs;
 
     const dir = runsDir(project.root);
     mkdirSync(dir, { recursive: true });
@@ -300,6 +325,7 @@ export class RunManager {
       shell: false,
       detached: process.platform !== 'win32',
       windowsHide: true,
+      windowsVerbatimArguments: isBatch,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     if (child.stdin) {

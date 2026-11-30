@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { buildDesktopDeepLink } from '@cooperationai/adapters/browser';
+import { buildDesktopDeepLink, headlessStatus } from '@cooperationai/adapters/browser';
 import type { Role } from '@cooperationai/core';
 import type { DispatchSnapshot, DispatchTask, RunRecord, RunsSnapshot } from '../api/contract.js';
 import { useApi, useLoad } from '../api/use-api.js';
@@ -493,7 +493,7 @@ export function DispatchPage() {
                           >
                             {busyTask === task.id ? t('runs.stopping') : t('runs.stop')}
                           </button>
-                        ) : (
+                        ) : headlessStatus(pairing.agent).startable ? (
                           <button
                             type="button"
                             disabled={busyTask !== null || check.familyConflict !== null}
@@ -501,6 +501,10 @@ export function DispatchPage() {
                           >
                             {busyTask === task.id ? t('runs.starting') : t('runs.start')}
                           </button>
+                        ) : (
+                          <span className="muted" data-start-unavailable={pairing.agent}>
+                            {t('runs.startUnavailable', { agent: adapterLabel })}
+                          </span>
                         );
                       })()}
                     </div>
