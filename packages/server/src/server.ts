@@ -27,6 +27,7 @@ import {
   toolOf,
   type Actor,
 } from '@cooperationai/core';
+import { NotificationService, type NotificationServiceOptions } from './notify/service.js';
 import {
   ProjectStore,
   ServerActionError,
@@ -67,6 +68,8 @@ export interface ServerOptions extends ProjectStoreOptions {
   skillSources?: SkillSourceOptions;
   /** Project skill folders to install into (default: those of the detected agent tools). */
   skillFolders?: readonly string[];
+  /** Options for Windows toast notifications (CA-35; tests inject fake runner and fast poll). */
+  notifications?: NotificationServiceOptions;
 }
 
 export interface CoopServer {
@@ -218,6 +221,10 @@ export function createServer(options: ServerOptions = {}): CoopServer {
   const runs = new RunManager(hub, {
     ...(options.runs ?? {}),
     ...(options.now && !options.runs?.now ? { now: options.now } : {}),
+  });
+  const notifications = new NotificationService(store, hub, {
+    ...(options.notifications ?? {}),
+    ...(options.now && !options.notifications?.now ? { now: options.now } : {}),
   });
   const app = Fastify({ logger: false });
   let boundPort: number | undefined;
@@ -1152,6 +1159,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
           boundPort = actualPort;
           await startPeriodicIssueImport();
           startIssueSync();
+          await notifications.start();
           return {
             port: actualPort,
             url: `http://${LOOPBACK_HOST}:${actualPort}`,
@@ -1171,6 +1179,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
         clearInterval(issueTimers.pop());
       }
       await Promise.allSettled([...inFlightImports]);
+      await notifications.close();
       await runs.stopAll();
       hub.close();
       await app.close();

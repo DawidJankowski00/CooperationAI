@@ -47,6 +47,10 @@ describe('projectConfigSchema & parseProjectConfig', () => {
         maxParallel: 2,
         permissionFlags: {},
       },
+      notifications: {
+        toast: false,
+        quietHours: null,
+      },
       trustedSkillSources: [...DEFAULT_TRUSTED_SKILL_SOURCES],
       port: 4747,
       language: 'en',
@@ -102,6 +106,43 @@ describe('projectConfigSchema & parseProjectConfig', () => {
       'config.json',
     );
     expect(weakenedReview.ok).toBe(false);
+  });
+
+  it('validates notifications config and rejects invalid quiet hours clock times', () => {
+    const partial = parseProjectConfig(JSON.stringify({ notifications: { toast: true } }));
+    expect(partial.ok).toBe(true);
+    if (partial.ok) {
+      expect(partial.config.notifications).toEqual({ toast: true, quietHours: null });
+    }
+
+    const valid = parseProjectConfig(
+      JSON.stringify({
+        notifications: { toast: true, quietHours: { start: '22:00', end: '07:00' } },
+      }),
+    );
+    expect(valid.ok).toBe(true);
+    if (valid.ok) {
+      expect(valid.config.notifications).toEqual({
+        toast: true,
+        quietHours: { start: '22:00', end: '07:00' },
+      });
+    }
+
+    for (const bad of [
+      { start: '25:00', end: '07:00' },
+      { start: '7:00', end: '08:00' },
+      { start: '22:00', end: '22:60' },
+      { start: '22:00', end: 'morning' },
+    ]) {
+      const parsed = parseProjectConfig(
+        JSON.stringify({ notifications: { toast: true, quietHours: bad } }),
+        'config.json',
+      );
+      expect(parsed.ok).toBe(false);
+      if (!parsed.ok) {
+        expect(parsed.reason).toContain('notifications.quietHours');
+      }
+    }
   });
 });
 

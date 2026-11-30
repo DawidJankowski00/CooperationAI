@@ -19,10 +19,14 @@ export class Notifier {
   constructor(private readonly options: NotifierOptions) {}
 
   /** Call with the current items (e.g. on every project change); returns what was sent. */
-  async notify(items: readonly Attention[], now: Date): Promise<Attention[]> {
+  async notify(
+    items: readonly Attention[],
+    now: Date,
+    quietHours: QuietHours | null | undefined = this.options.quietHours,
+  ): Promise<Attention[]> {
     const current = new Set(items.map((i) => i.key));
     for (const key of this.announced) if (!current.has(key)) this.announced.delete(key);
-    if (inQuietHours(now, this.options.quietHours)) return [];
+    if (inQuietHours(now, quietHours)) return [];
     const sent: Attention[] = [];
     for (const item of items) {
       if (this.announced.has(item.key)) continue;
