@@ -1,7 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { authorize } from '../agents/rules.js';
 import { appendEvent, eventsLogPath } from '../events/event-log.js';
@@ -26,6 +25,7 @@ export type MergeTaskResult =
       branch: string;
       checks: CheckRunResult[];
       worktreeRemoved: boolean;
+      worktreeNote?: string;
     }
   | {
       ok: false;
@@ -94,31 +94,88 @@ function runCheckCommand(
   });
 }
 
-async function removeWorktreeSafely(repoRoot: string, wtPath: string): Promise<boolean> {
-  const absRoot = resolve(repoRoot);
-  const absWt = resolve(wtPath);
-  if (absWt === absRoot) return false;
-  const res = await runGit(repoRoot, ['worktree', 'remove', '--force', absWt]);
-  if (existsSync(absWt)) {
-    try {
-      rmSync(absWt, { recursive: true, force: true });
-    } catch {
-      // Best-effort cleanup on Windows if a handle lingers briefly.
+function normalizePathKey(p: string): string {
+  const abs = resolve(p);
+  return process.platform === 'win32' ? abs.toLowerCase() : abs;
+}
+
+/** Lists all worktree paths registered in git for `repoRoot` (from `git worktree list --porcelain`). */
+async function listRegisteredWorktrees(repoRoot: string): Promise<Set<string>> {
+  const res = await runGit(repoRoot, ['worktree', 'list', '--porcelain']);
+  const set = new Set<string>();
+  if (!res.ok) return set;
+  for (const line of res.stdout.split(/\r?\n/)) {
+    if (line.startsWith('worktree ')) {
+      set.add(normalizePathKey(line.slice('worktree '.length).trim()));
     }
   }
+  return set;
+}
+
+/**
+ * Removes `wtPath` ONLY if `git worktree list --porcelain` lists it as a secondary worktree of
+ * `repoRoot` (never the main checkout, and never an arbitrary folder on disk via `rmSync`).
+ */
+async function removeRegisteredWorktree(
+  repoRoot: string,
+  wtPath: string,
+): Promise<{ removed: boolean; note?: string }> {
+  const rootKey = normalizePathKey(repoRoot);
+  const wtKey = normalizePathKey(wtPath);
+  if (wtKey === rootKey) {
+    return { removed: false, note: 'worktree left: points to the main checkout' };
+  }
+  const registered = await listRegisteredWorktrees(repoRoot);
+  if (!registered.has(wtKey)) {
+    return { removed: false, note: 'worktree left: not a worktree of this repository' };
+  }
+  const absWt = resolve(wtPath);
+  const res = await runGit(repoRoot, ['worktree', 'remove', '--force', absWt]);
   await runGit(repoRoot, ['worktree', 'prune']);
-  return res.ok || !existsSync(absWt);
+  if (res.ok || !existsSync(absWt)) {
+    return { removed: true };
+  }
+  return {
+    removed: false,
+    note: `worktree left: git worktree remove failed (${res.stderr || res.stdout || 'unknown error'})`,
+  };
+}
+
+/** Returns tracked dirty paths from `git status --porcelain --untracked-files=no`, ignoring `tasksDir`. */
+function dirtyTrackedPathsOutsideTasks(
+  porcelainStdout: string,
+  repoRoot: string,
+  tasksDir: string,
+): string[] {
+  if (!porcelainStdout) return [];
+  const relTasks = relative(repoRoot, tasksDir).replaceAll('\\', '/').replace(/\/+$/, '');
+  const tasksPrefix = relTasks && !relTasks.startsWith('..') ? `${relTasks}/` : null;
+  const dirty: string[] = [];
+  for (const line of porcelainStdout.split(/\r?\n/)) {
+    const trimmedLine = line.trimEnd();
+    if (!trimmedLine) continue;
+    const match = /^[ MADRCU?!]{1,2}\s+(.*)$/.exec(trimmedLine);
+    const rawPath = (match?.[1] ?? trimmedLine).trim();
+    // Handle renames ("old -> new") and quoted paths.
+    const pathPart = (rawPath.includes(' -> ') ? rawPath.split(' -> ').pop() : rawPath) ?? '';
+    const cleaned = pathPart.replace(/^"|"$/g, '').replaceAll('\\', '/');
+    if (tasksPrefix && (cleaned === relTasks || cleaned.startsWith(tasksPrefix))) continue;
+    dirty.push(cleaned);
+  }
+  return dirty;
 }
 
 /**
  * Owner merge flow (main plan §4.3 rule 6, CA-20):
  * 1. Verifies the task is `done`, not yet merged, and every dependency in `depends_on` is merged.
- * 2. Creates a temporary detached worktree on the main checkout's current branch, merges the task's
- *    branch into it (`--no-ff`), and runs all project checks before touching the main checkout.
- * 3. If checks pass, runs `git merge --no-ff` in `project.root`, writes `merged: <sha>` under the
- *    task file lock, removes the task's worktree when present, and logs a `merge` event.
- * 4. If checks or merge fail, cleans up the temporary worktree and leaves the main checkout and
- *    task file completely untouched.
+ * 2. Stages the merge in `project.root` with `git merge --no-ff --no-commit <branch>` so all
+ *    project checks run against the exact merge result with installed dependencies (`node_modules`,
+ *    `.venv`, etc.) and with no race gap between check and commit.
+ * 3. If conflicts or checks fail, runs `git merge --abort` and leaves the main checkout and task
+ *    file untouched.
+ * 4. If all checks pass, commits the `--no-ff` merge, writes `merged: <sha>` under the task file
+ *    lock, removes `task.worktree` ONLY when `git worktree list --porcelain` confirms it is a
+ *    secondary worktree of this repository, and logs a `merge` event.
  */
 export async function mergeTask(
   project: Project,
@@ -203,79 +260,72 @@ export async function mergeTask(
       message: `Could not inspect git status: ${dirtyCheck.stderr || dirtyCheck.stdout}`,
     };
   }
-  if (dirtyCheck.stdout.length > 0) {
+  const dirtyFiles = dirtyTrackedPathsOutsideTasks(
+    dirtyCheck.stdout,
+    project.root,
+    project.tasksDir,
+  );
+  if (dirtyFiles.length > 0) {
     return {
       ok: false,
       kind: 'refused',
-      message: 'Main checkout has uncommitted changes; commit or stash them before merging.',
+      message: `Main checkout has uncommitted changes (${dirtyFiles.join(', ')}); commit or stash them before merging.`,
     };
   }
 
-  // Verify the merge result and run all project checks in a temporary detached worktree.
-  const tempWt = mkdtempSync(join(tmpdir(), 'coop-merge-'));
-  const checkResults: CheckRunResult[] = [];
-  try {
-    const addWt = await runGit(project.root, ['worktree', 'add', '--detach', tempWt, targetBranch]);
-    if (!addWt.ok) {
-      return {
-        ok: false,
-        kind: 'refused',
-        message: `Could not create temporary verification worktree: ${addWt.stderr || addWt.stdout}`,
-      };
-    }
-
-    const dryMerge = await runGit(tempWt, [
-      'merge',
-      '--no-ff',
-      '--no-edit',
-      '-m',
-      `Verify merge of ${branch} (${task.id})`,
-      branch,
-    ]);
-    if (!dryMerge.ok) {
-      await runGit(tempWt, ['merge', '--abort']);
-      const combined = [dryMerge.stdout, dryMerge.stderr].filter(Boolean).join('\n');
-      return {
-        ok: false,
-        kind: 'conflict',
-        message: `Merge conflict merging "${branch}" into "${targetBranch}". Nothing was merged.`,
-        output: combined,
-      };
-    }
-
-    for (const command of checks) {
-      const result = await runCheckCommand(command, tempWt, env);
-      checkResults.push(result);
-      if (result.exitCode !== 0) {
-        return {
-          ok: false,
-          kind: 'checks_failed',
-          message: `Check failed ("${command}", exit ${result.exitCode}). Nothing was merged.`,
-          failedCheck: command,
-          exitCode: result.exitCode,
-          output: result.output,
-        };
-      }
-    }
-  } finally {
-    await removeWorktreeSafely(project.root, tempWt);
-  }
-
-  // All checks passed: perform the real --no-ff merge in the main checkout.
-  const realMerge = await runGit(project.root, [
-    'merge',
-    '--no-ff',
-    '-m',
-    `Merge branch '${branch}' (${task.id})`,
-    branch,
-  ]);
-  if (!realMerge.ok) {
+  // Stage the --no-ff merge without committing so checks run on the exact merge result with
+  // installed dependencies (node_modules, .venv, etc.) and zero race gap before committing.
+  const stagedMerge = await runGit(project.root, ['merge', '--no-ff', '--no-commit', branch]);
+  if (!stagedMerge.ok) {
     await runGit(project.root, ['merge', '--abort']);
-    const combined = [realMerge.stdout, realMerge.stderr].filter(Boolean).join('\n');
+    const combined = [stagedMerge.stdout, stagedMerge.stderr].filter(Boolean).join('\n');
     return {
       ok: false,
       kind: 'conflict',
-      message: `git merge --no-ff failed: ${combined || 'unknown error'}`,
+      message: `Merge conflict merging "${branch}" into "${targetBranch}". Nothing was merged.`,
+      output: combined,
+    };
+  }
+
+  const mergeHead = await runGit(project.root, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']);
+  if (!mergeHead.ok) {
+    return {
+      ok: false,
+      kind: 'refused',
+      message: `Branch "${branch}" is already up to date with "${targetBranch}"; nothing to merge.`,
+    };
+  }
+
+  const checkResults: CheckRunResult[] = [];
+  for (const command of checks) {
+    const result = await runCheckCommand(command, project.root, env);
+    checkResults.push(result);
+    if (result.exitCode !== 0) {
+      await runGit(project.root, ['merge', '--abort']);
+      return {
+        ok: false,
+        kind: 'checks_failed',
+        message: `Check failed ("${command}", exit ${result.exitCode}). Nothing was merged.`,
+        failedCheck: command,
+        exitCode: result.exitCode,
+        output: result.output,
+      };
+    }
+  }
+
+  const committed = await runGit(project.root, [
+    'commit',
+    '--no-edit',
+    '-m',
+    `Merge branch '${branch}' (${task.id})`,
+  ]);
+  if (!committed.ok) {
+    await runGit(project.root, ['merge', '--abort']);
+    const combined = [committed.stdout, committed.stderr].filter(Boolean).join('\n');
+    return {
+      ok: false,
+      kind: 'conflict',
+      message: `git commit for merge failed: ${combined || 'unknown error'}`,
       output: combined,
     };
   }
@@ -291,8 +341,11 @@ export async function mergeTask(
   });
 
   let worktreeRemoved = false;
+  let worktreeNote: string | undefined;
   if (task.worktree?.trim()) {
-    worktreeRemoved = await removeWorktreeSafely(project.root, task.worktree.trim());
+    const removed = await removeRegisteredWorktree(project.root, task.worktree.trim());
+    worktreeRemoved = removed.removed;
+    worktreeNote = removed.note;
   }
 
   await appendEvent(eventsLogPath(project.root), {
@@ -312,5 +365,6 @@ export async function mergeTask(
     branch,
     checks: checkResults,
     worktreeRemoved,
+    ...(worktreeNote ? { worktreeNote } : {}),
   };
 }

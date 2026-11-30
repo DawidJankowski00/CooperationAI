@@ -239,7 +239,7 @@ describe('mergeTask (CA-20)', () => {
     expect(result.kind).toBe('conflict');
     expect(result.message).toContain('Merge conflict');
     expect(git(repoDir, ['rev-parse', 'HEAD'])).toBe(headBefore);
-    expect(readFileSync(join(repoDir, 'README.md'), 'utf8')).toBe('# Main version\n');
+    expect(readFileSync(join(repoDir, 'README.md'), 'utf8').trim()).toBe('# Main version');
   });
 
   it('refuses merging when the main checkout has uncommitted tracked changes', async () => {
@@ -257,5 +257,79 @@ describe('mergeTask (CA-20)', () => {
     if (result.ok) return;
     expect(result.kind).toBe('refused');
     expect(result.message).toContain('uncommitted changes');
+  });
+
+  it('never deletes a folder named in worktree: that is not a git worktree of this repo', async () => {
+    const { tempRoot, project } = createRepoFixture();
+    const ownerDocs = join(tempRoot, 'owner-documents');
+    mkdirSync(ownerDocs, { recursive: true });
+    writeFileSync(join(ownerDocs, 'thesis.docx'), 'precious content', 'utf8');
+
+    writeTask(project.tasksDir, 'CA-02', {
+      status: 'done',
+      branch: 'feat/feature-two',
+      worktree: ownerDocs,
+    });
+
+    const result = await mergeTask(project, 'CA-02');
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.worktreeRemoved).toBe(false);
+    expect(result.worktreeNote).toContain('not a worktree of this repository');
+    expect(existsSync(ownerDocs)).toBe(true);
+    expect(readFileSync(join(ownerDocs, 'thesis.docx'), 'utf8')).toBe('precious content');
+  });
+
+  it('runs checks with ignored dependencies already installed in the main checkout', async () => {
+    const { repoDir, wtDir, project } = createRepoFixture([
+      "node -e \"const fs = require('node:fs'); if (!fs.existsSync('node_modules/tool.txt') || !fs.existsSync('feature.txt')) process.exit(2);\"",
+    ]);
+    // Simulate ignored node_modules present only in main checkout (not in a fresh worktree).
+    writeFileSync(join(repoDir, '.gitignore'), 'node_modules/\n', 'utf8');
+    git(repoDir, ['add', '.gitignore']);
+    git(repoDir, ['commit', '-m', 'ignore node_modules']);
+    mkdirSync(join(repoDir, 'node_modules'), { recursive: true });
+    writeFileSync(join(repoDir, 'node_modules', 'tool.txt'), 'installed', 'utf8');
+
+    writeTask(project.tasksDir, 'CA-02', {
+      status: 'done',
+      branch: 'feat/feature-two',
+      worktree: wtDir,
+    });
+
+    const result = await mergeTask(project, 'CA-02');
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.checks[0]?.exitCode).toBe(0);
+    expect(existsSync(join(repoDir, 'feature.txt'))).toBe(true);
+  });
+
+  it('allows uncommitted tracked edits inside tasksDir (dogfooding repos) while still blocking other dirty files', async () => {
+    const { repoDir, wtDir, project } = createRepoFixture();
+    const trackedTasksDir = join(repoDir, 'docs', 'plans', 'tasks');
+    mkdirSync(trackedTasksDir, { recursive: true });
+    const dogfoodProject: Project = { ...project, tasksDir: trackedTasksDir };
+    const taskFile = writeTask(trackedTasksDir, 'CA-02', {
+      status: 'review',
+      branch: 'feat/feature-two',
+      worktree: wtDir,
+    });
+    git(repoDir, ['add', 'docs/plans/tasks']);
+    git(repoDir, ['commit', '-m', 'track tasks']);
+
+    // Simulate uncommitted board edit (status: done) in tracked tasksDir.
+    writeTask(trackedTasksDir, 'CA-02', {
+      status: 'done',
+      branch: 'feat/feature-two',
+      worktree: wtDir,
+    });
+
+    const result = await mergeTask(dogfoodProject, 'CA-02');
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(readFileSync(taskFile, 'utf8')).toContain(`merged: ${result.sha}`);
   });
 });
