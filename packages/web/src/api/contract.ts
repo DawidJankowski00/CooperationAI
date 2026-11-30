@@ -195,6 +195,34 @@ export interface ImportIssuesResponse {
   }[];
 }
 
+/** A task created by an agent, as the owner's inbox lists it (main plan §4.5). */
+export interface InboxTask {
+  id: string;
+  title: string;
+  kind: TaskKind;
+  status: TaskStatus;
+  origin: string;
+  parent: string | null;
+  estimate: string | null;
+  depends_on: string[];
+  area: string | null;
+}
+
+export interface AgentTaskApprovalSettings {
+  /** Every task an agent creates waits for the owner's approval. */
+  requireApproval: boolean;
+  /** The first plan of a project waits for approval. */
+  requireApprovalForFirstPlan: boolean;
+}
+
+export interface InboxSnapshot {
+  proposed: InboxTask[];
+  newFromAgent: InboxTask[];
+  agentTasks: AgentTaskApprovalSettings;
+}
+
+export type InboxAction = 'accept' | 'reject' | 'seen';
+
 export interface ApiClient {
   listProjects(): Promise<ProjectSummary[]>;
   /** Null when the project is not registered. */
@@ -226,6 +254,14 @@ export interface ApiClient {
     projectId: string,
     options?: { label?: string; issueNumber?: number },
   ): Promise<ImportIssuesResponse>;
+  /** Null when the project is not registered. */
+  getInbox(projectId: string): Promise<InboxSnapshot | null>;
+  /** Accepts, rejects or marks as seen; returns the ids it changed. */
+  inboxAction(projectId: string, action: InboxAction, ids: string[]): Promise<string[]>;
+  setAgentTaskApproval(
+    projectId: string,
+    change: Partial<AgentTaskApprovalSettings>,
+  ): Promise<AgentTaskApprovalSettings>;
   /** Subscribes to live server-sent events for a project; returns an unsubscribe function. */
   subscribeEvents(
     projectId: string,

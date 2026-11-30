@@ -8,3 +8,4 @@ export {
   type Role,
 } from './templates/prompts.js';
 export type { Task, TaskStatus } from './tasks/schema.js';
+export { planPrompt, type PlanKind, type PlanPromptContext } from './planning/prompt.js';

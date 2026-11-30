@@ -2,7 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import {
+  acceptProposals,
   agentIdSchema,
+  agentInbox,
   appendEvent,
   applyChanges,
   authorFamily,
@@ -15,12 +17,16 @@ import {
   eventsLogPath,
   InvalidTaskFileError,
   listRegisteredProjects,
+  markSeen,
   parseOwnerQuestions,
   parseTaskFile,
   Presence,
   readEvents,
   readProjectConfig,
+  readSeen,
+  rejectProposals,
   scopeChecklist,
+  setAgentTaskApproval,
   sizingProblems,
   taskIdSchema,
   taskOverlap,
@@ -30,6 +36,7 @@ import {
   whoIsDoingWhat,
   type Actor,
   type AgentCard,
+  type AgentTaskApproval,
   type AgentIdentity,
   type CoopEvent,
   type NewTaskInput,
@@ -379,6 +386,59 @@ export class ProjectStore {
       note: cleaned ? `reviewer_family:${cleaned}` : 'reviewer_family:clear',
     });
     return { id: task.id, reviewer_family: task.reviewer_family };
+  }
+
+  /** What agents created that waits for the owner (main plan §4.5): proposals and new tasks. */
+  inbox(project: ServerProject) {
+    const state = this.loadState(project);
+    const inbox = agentInbox(
+      state.tasks.map((t) => t.task),
+      readSeen(project.root),
+    );
+    const summary = (t: Task) => ({
+      id: t.id,
+      title: t.title,
+      kind: t.kind,
+      status: t.status,
+      origin: t.origin,
+      parent: t.parent,
+      estimate: t.estimate,
+      depends_on: t.depends_on,
+      area: t.area,
+    });
+    return {
+      proposed: inbox.proposed.map(summary),
+      newFromAgent: inbox.newFromAgent.map(summary),
+      agentTasks: project.config.agentTasks,
+    };
+  }
+
+  /** Owner actions on the inbox: accept or reject proposals, mark tasks as seen, the approval setting. */
+  async inboxAction(
+    project: ServerProject,
+    action:
+      | { type: 'accept' | 'reject' | 'seen'; ids: string[] }
+      | { type: 'approval'; change: AgentTaskApproval },
+    now: Date,
+  ): Promise<{ ids?: string[]; agentTasks?: ProjectConfig['agentTasks'] }> {
+    try {
+      switch (action.type) {
+        case 'accept':
+          return { ids: await acceptProposals(project, action.ids, now) };
+        case 'reject':
+          return { ids: await rejectProposals(project, action.ids, now) };
+        case 'seen':
+          return { ids: await markSeen(project.root, action.ids) };
+        case 'approval':
+          return { agentTasks: await setAgentTaskApproval(project.root, action.change) };
+      }
+    } catch (error) {
+      if (error instanceof CoopError) {
+        const status = error.kind === 'usage' ? 400 : error.kind === 'not_found' ? 404 : 409;
+        throw new ServerActionError(status, error.message);
+      }
+      throw error;
+    }
   }
 
   /** Owner action: creates a new task by hand via the core authoring helper. */

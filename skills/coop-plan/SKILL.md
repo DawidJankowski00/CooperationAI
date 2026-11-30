@@ -9,8 +9,9 @@ Tasks are created only through the tools — `coop_plan` (a whole plan or featur
 
 ## When
 
-- **Project start or "plan feature X"**: read the README, the plan file (`.coop/plan.md` or the project's), the code layout and the owner's goal; then send the whole plan in **one** `coop_plan` call.
-- **Work found during a task** (a missing feature, a bug, a clean-up): one `coop_create_task`, mention it in your log, and **do not do that work in your current task**.
+- **Project start or "plan feature X"**: read the README, the plan file (`.coop/plan.md` or the project's), the code layout and the owner's goal; then send the whole plan in **one** `coop_plan` call. A feature is **one epic** with its subtasks; its subtasks may depend on existing tasks by id.
+- **Work found during a task** (a missing feature, a bug, a clean-up): one `coop_create_task`, and **do not do that work in your current task**. CooperationAI adds a line "Found during this task: <id>" to the log of the task you are writing, so the reviewer sees it.
+- The owner sees what you created on the Dispatch page ("From agents"): proposals wait there until accepted (always for the first plan of a project, or when the owner asks to approve every agent task), and the owner may edit or reject them.
 
 ## Sizing rules (the core refuses a plan that breaks them)
 

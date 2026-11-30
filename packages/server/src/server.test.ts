@@ -842,3 +842,105 @@ describe('Merge endpoint (CA-20)', () => {
     );
   });
 });
+
+describe('Agent tasks inbox and approval setting (CA-23)', () => {
+  const call = async (
+    port: number,
+    token: string | null,
+    method: string,
+    path: string,
+    body?: unknown,
+  ) => {
+    const res = await rawHttp({
+      port,
+      path,
+      method,
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { [TOKEN_HEADER]: token } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { status: res.status, json: res.body ? JSON.parse(res.body) : null };
+  };
+
+  it('lists proposals and new tasks from agents, and needs the token to change anything', async () => {
+    makeTask('CA-05', { origin: 'agent:antigravity' });
+    const { port } = await startTestServer();
+    const inbox = await call(port, null, 'GET', '/api/v1/projects/demo/inbox');
+    expect(inbox.status).toBe(200);
+    expect(inbox.json.proposed.map((t: { id: string }) => t.id)).toEqual(['CA-03']);
+    expect(inbox.json.newFromAgent.map((t: { id: string }) => t.id)).toEqual(['CA-05']);
+    expect(inbox.json.agentTasks).toEqual({
+      requireApproval: false,
+      requireApprovalForFirstPlan: true,
+    });
+    for (const [method, path, body] of [
+      ['POST', '/api/v1/projects/demo/inbox/accept', { ids: ['CA-03'] }],
+      ['POST', '/api/v1/projects/demo/inbox/reject', { ids: ['CA-03'] }],
+      ['POST', '/api/v1/projects/demo/inbox/seen', { ids: ['CA-05'] }],
+      ['PUT', '/api/v1/projects/demo/settings/agent-tasks', { requireApproval: true }],
+    ] as const)
+      expect((await call(port, null, method, path, body)).status).toBe(401);
+  });
+
+  it('accepts all, marks seen, rejects proposals and refuses what is not a proposal', async () => {
+    makeTask('CA-05', { status: 'proposed', origin: 'agent:claude-code' });
+    makeTask('CA-06', { status: 'proposed', origin: 'agent:claude-code' });
+    makeTask('CA-07', { origin: 'agent:antigravity' });
+    const { port, token } = await startTestServer();
+    const accepted = await call(port, token, 'POST', '/api/v1/projects/demo/inbox/accept', {
+      ids: ['CA-03', 'CA-05'],
+    });
+    expect(accepted).toEqual({ status: 200, json: { ids: ['CA-03', 'CA-05'] } });
+    expect(readFileSync(join(projectDir, '.coop/tasks/CA-05-task.md'), 'utf8')).toMatch(
+      /^status: todo$/m,
+    );
+    expect(
+      (await call(port, token, 'POST', '/api/v1/projects/demo/inbox/seen', { ids: ['CA-07'] }))
+        .json,
+    ).toEqual({ ids: ['CA-07'] });
+
+    const notProposal = await call(port, token, 'POST', '/api/v1/projects/demo/inbox/reject', {
+      ids: ['CA-02'],
+    });
+    expect(notProposal.status).toBe(409);
+    expect(notProposal.json.error).toContain('not a proposal');
+    const rejected = await call(port, token, 'POST', '/api/v1/projects/demo/inbox/reject', {
+      ids: ['CA-06'],
+    });
+    expect(rejected).toEqual({ status: 200, json: { ids: ['CA-06'] } });
+
+    const inbox = await call(port, null, 'GET', '/api/v1/projects/demo/inbox');
+    expect(inbox.json.proposed).toEqual([]);
+    // Accepted proposals count as seen, and CA-07 was marked seen: nothing new is left.
+    expect(inbox.json.newFromAgent).toEqual([]);
+    expect(
+      (await call(port, token, 'POST', '/api/v1/projects/demo/inbox/accept', { ids: [] })).status,
+    ).toBe(400);
+  });
+
+  it('changes the approval setting in .coop/config.json, keeping the other keys', async () => {
+    const { port, token } = await startTestServer();
+    const changed = await call(port, token, 'PUT', '/api/v1/projects/demo/settings/agent-tasks', {
+      requireApproval: true,
+    });
+    expect(changed).toEqual({
+      status: 200,
+      json: { agentTasks: { requireApproval: true, requireApprovalForFirstPlan: true } },
+    });
+    const config = JSON.parse(readFileSync(join(projectDir, '.coop/config.json'), 'utf8'));
+    expect(config).toEqual({
+      prefix: 'CA',
+      areas: ['Core'],
+      agentTasks: { requireApproval: true },
+    });
+    expect((await call(port, null, 'GET', '/api/v1/projects/demo/inbox')).json.agentTasks).toEqual({
+      requireApproval: true,
+      requireApprovalForFirstPlan: true,
+    });
+    expect(
+      (await call(port, token, 'PUT', '/api/v1/projects/demo/settings/agent-tasks', {})).status,
+    ).toBe(400);
+  });
+});
