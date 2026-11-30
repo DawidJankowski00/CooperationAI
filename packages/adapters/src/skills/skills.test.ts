@@ -47,6 +47,20 @@ function sources(): string {
   return dir;
 }
 
+describe('ownSkillsDir (CA-41)', () => {
+  it('uses skills/ next to the bundled bin.js, and the repository folder otherwise', () => {
+    const pkg = temp();
+    put(pkg, 'skills/coop-workflow/SKILL.md', '---\nname: coop-workflow\n---\n');
+    expect(ownSkillsDir(pkg)).toBe(join(pkg, 'skills'));
+    // Without the bundled folder: four levels up, as from packages/adapters/{src,dist}/skills.
+    const deep = join(temp(), 'a', 'b', 'c', 'd');
+    mkdirSync(deep, { recursive: true });
+    expect(ownSkillsDir(deep)).toBe(join(deep, '..', '..', '..', '..', 'skills'));
+    // The repository layout still finds the real skills.
+    expect(existsSync(join(ownSkillsDir(), 'coop-workflow', 'SKILL.md'))).toBe(true);
+  });
+});
+
 describe("CooperationAI's own skills", () => {
   it('are the three project skills, each in the Agent Skills format (DoD)', () => {
     const folders = readdirSync(ownSkillsDir()).filter((n) =>

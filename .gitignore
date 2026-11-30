@@ -1,5 +1,8 @@
 node_modules/
 dist/
+# The publishable package built by `pnpm release:pack` (CA-41).
+packages/cli/release/
+packages/cli/*.tgz
 coverage/
 .turbo/
 *.log

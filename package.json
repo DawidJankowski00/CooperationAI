@@ -14,7 +14,9 @@
     "test": "vitest run",
     "build": "pnpm -r run build && pnpm --filter cooperationai run bundle:web",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm e2e",
-    "e2e": "pnpm --filter @cooperationai/web e2e"
+    "e2e": "pnpm --filter @cooperationai/web e2e",
+    "release:pack": "pnpm build && node packages/cli/scripts/pack-release.mjs",
+    "release:verify": "node packages/cli/scripts/verify-release.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
