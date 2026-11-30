@@ -307,6 +307,8 @@ export const pl: Messages = {
   // Headless CLI runs (CA-30)
   'runs.heading': 'Uruchomienia CLI',
   'runs.start': 'Uruchom',
+  'runs.startUnavailable':
+    'Start nie jest dostępny dla {agent}: jego dokumentacja nie potwierdza, jak przekazać prompt bez interakcji. Użyj Kopiuj prompt.',
   'runs.starting': 'Uruchamianie…',
   'runs.stop': 'Zatrzymaj',
   'runs.stopping': 'Zatrzymywanie…',

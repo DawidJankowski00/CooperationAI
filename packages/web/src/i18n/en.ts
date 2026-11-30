@@ -303,6 +303,8 @@ export const en = {
   // Headless CLI runs (CA-30)
   'runs.heading': 'CLI runs',
   'runs.start': 'Start',
+  'runs.startUnavailable':
+    'Start is not available for {agent}: its docs do not confirm how to pass the prompt headless. Use Copy prompt.',
   'runs.starting': 'Starting…',
   'runs.stop': 'Stop',
   'runs.stopping': 'Stopping…',
