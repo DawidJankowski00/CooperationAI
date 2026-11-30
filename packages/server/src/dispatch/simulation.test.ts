@@ -87,7 +87,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   for (const s of servers) await s.close();
-  rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  rmSync(tempRoot, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 });
 });
 
 describe('auto-dispatch simulation (CA-31 DoD)', () => {
