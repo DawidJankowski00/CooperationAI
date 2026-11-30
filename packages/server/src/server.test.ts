@@ -7,7 +7,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { createServer as createNetServer, request as httpRequest } from 'node:http';
+import http, { createServer as createNetServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -1070,5 +1070,55 @@ describe('closing GitHub issues of merged tasks (CA-19)', () => {
     expect(failures.map((f) => f.issue)).toEqual([42]);
     expect(failures[0]?.reason).toContain('HTTP 502');
     expect(gh.issue()?.state).toBe('OPEN');
+  });
+});
+
+describe('Server shutdown with keep-alive and SSE clients (CA-38)', () => {
+  it('closes promptly even with an open keep-alive socket and an SSE stream that reconnects', async () => {
+    const { server, port } = await startTestServer();
+    const agent = new http.Agent({ keepAlive: true });
+
+    // 1. Open a keep-alive HTTP/1.1 connection (pooled idle socket, just like a browser).
+    await new Promise<void>((resolve, reject) => {
+      const req = http.get({ host: '127.0.0.1', port, path: '/api/v1/health', agent }, (res) => {
+        res.resume();
+        res.on('end', resolve);
+      });
+      req.on('error', reject);
+    });
+
+    // 2. Open an SSE /events stream and immediately fire a reconnect attempt when it ends.
+    const reconnects: http.ClientRequest[] = [];
+    await new Promise<void>((resolve, reject) => {
+      const sseReq = http.get(
+        { host: '127.0.0.1', port, path: '/api/v1/projects/demo/events', agent },
+        (res) => {
+          res.once('data', () => resolve());
+          res.on('end', () => {
+            const req2 = http.get(
+              { host: '127.0.0.1', port, path: '/api/v1/projects/demo/events' },
+              (r2) => r2.resume(),
+            );
+            req2.on('error', () => undefined);
+            reconnects.push(req2);
+          });
+        },
+      );
+      sseReq.on('error', reject);
+    });
+
+    const startedAt = Date.now();
+    try {
+      await Promise.race([
+        server.close(),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('server.close() stalled past 2000ms')), 2000),
+        ),
+      ]);
+      expect(Date.now() - startedAt).toBeLessThan(2000);
+    } finally {
+      for (const req of reconnects) req.destroy();
+      agent.destroy();
+    }
   });
 });

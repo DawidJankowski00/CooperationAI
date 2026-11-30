@@ -171,8 +171,9 @@ export function createServer(options: ServerOptions = {}): CoopServer {
   const now = options.now ?? (() => new Date());
   const store = new ProjectStore(options);
   const hub = new LiveEventHub();
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: false, forceCloseConnections: true });
   let boundPort: number | undefined;
+  let closed = false;
 
   // Security guards (main plan §12): loopback Host, loopback Origin, per-run token on mutations.
   app.addHook('onRequest', async (request, reply) => {
@@ -326,8 +327,14 @@ export function createServer(options: ServerOptions = {}): CoopServer {
 
   // Server-sent events stream for live updates (file watcher + REST mutations).
   app.get<{ Params: { id: string } }>('/api/v1/projects/:id/events', async (request, reply) => {
+    if (closed) {
+      return reply.code(503).header('connection', 'close').send({ error: 'Server is closing.' });
+    }
     const project = await requireProject(request.params.id, reply);
     if (!project) return;
+    if (closed) {
+      return reply.code(503).header('connection', 'close').send({ error: 'Server is closing.' });
+    }
     reply.hijack();
     const res = reply.raw;
     res.writeHead(200, {
@@ -729,7 +736,6 @@ export function createServer(options: ServerOptions = {}): CoopServer {
   const ghEnv = options.ghEnv ?? process.env;
   const issueTimers: ReturnType<typeof setInterval>[] = [];
   const inFlightImports = new Set<Promise<void>>();
-  let closed = false;
 
   app.get<{ Params: { id: string }; Querystring: { label?: string } }>(
     '/api/v1/projects/:id/issues',
