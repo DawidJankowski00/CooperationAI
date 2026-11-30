@@ -6,3 +6,4 @@ export * from './server.js';
 
 /** Package name, used by the smoke test. */
 export const packageName = '@cooperationai/server';
+export * from './notify/index.js';

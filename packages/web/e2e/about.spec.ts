@@ -162,6 +162,7 @@ test.describe('keyboard and names', () => {
       'a:Graph',
       'a:Dispatch',
       'a:Issues',
+      'a:Skills',
       'select:Language',
       'select:Theme',
       'a:Open the repository',

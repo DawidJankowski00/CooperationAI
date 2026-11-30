@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HEADLESS_SPECS, adapterSupportsHeadless, buildHeadlessCommand } from './command.js';
 
 describe('headless CLI command builder (CA-30)', () => {
-  it('supports all five CooperationAI adapters with empty permission flags by default', () => {
+  it('supports all five CooperationAI adapters with stdin prompt and empty permission flags by default', () => {
     expect(Object.keys(HEADLESS_SPECS).sort()).toEqual([
       'antigravity',
       'claude-code',
@@ -14,27 +14,32 @@ describe('headless CLI command builder (CA-30)', () => {
     expect(buildHeadlessCommand('claude-code', { prompt: 'Work on CA-01' })).toEqual({
       adapterId: 'claude-code',
       command: 'claude',
-      args: ['-p', 'Work on CA-01'],
+      args: ['-p'],
+      stdin: 'Work on CA-01',
     });
     expect(buildHeadlessCommand('gemini-cli', { prompt: 'Work on CA-01' })).toEqual({
       adapterId: 'gemini-cli',
       command: 'gemini',
-      args: ['-p', 'Work on CA-01'],
+      args: ['-p'],
+      stdin: 'Work on CA-01',
     });
     expect(buildHeadlessCommand('codex', { prompt: 'Work on CA-01' })).toEqual({
       adapterId: 'codex',
       command: 'codex',
-      args: ['exec', 'Work on CA-01'],
+      args: ['exec', '-'],
+      stdin: 'Work on CA-01',
     });
     expect(buildHeadlessCommand('opencode', { prompt: 'Work on CA-01' })).toEqual({
       adapterId: 'opencode',
       command: 'opencode',
-      args: ['run', 'Work on CA-01'],
+      args: ['run'],
+      stdin: 'Work on CA-01',
     });
     expect(buildHeadlessCommand('antigravity', { prompt: 'Work on CA-01' })).toEqual({
       adapterId: 'antigravity',
       command: 'agy',
-      args: ['-p', 'Work on CA-01'],
+      args: ['-p'],
+      stdin: 'Work on CA-01',
     });
   });
 
@@ -47,7 +52,8 @@ describe('headless CLI command builder (CA-30)', () => {
     expect(built).toEqual({
       adapterId: 'claude-code',
       command: '/tmp/fake-claude',
-      args: ['--dangerously-skip-permissions', '--verbose', '-p', 'Fix tests'],
+      args: ['--dangerously-skip-permissions', '--verbose', '-p'],
+      stdin: 'Fix tests',
     });
   });
 

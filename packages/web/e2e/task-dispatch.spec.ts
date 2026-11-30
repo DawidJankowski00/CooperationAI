@@ -184,6 +184,8 @@ test.describe('Task page (live server)', () => {
   test('blocks merge with check output when a check fails, then merges with one click when checks pass (CA-20 DoD)', async ({
     page,
   }) => {
+    // Two real git merges with checks: under parallel workers on Windows this can pass 30 s.
+    test.slow();
     const tempRoot = mkdtempSync(join(tmpdir(), 'coop-merge-e2e-'));
     const projectDir = join(tempRoot, 'demo-repo');
     const wtDir = join(tempRoot, 'wt-CA-02');

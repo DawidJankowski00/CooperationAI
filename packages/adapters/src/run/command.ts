@@ -1,90 +1,106 @@
+/**
+ * Headless CLI command specifications per CooperationAI adapter (main plan §13, CA-30).
+ *
+ * Every adapter receives its prompt on **stdin** rather than as a command-line argument, so
+ * multi-paragraph prompts and untrusted task titles never get truncated or interpreted by
+ * `cmd.exe` when an agent is installed as an npm `.cmd` shim on Windows:
+ * - `claude -p` (reads prompt from stdin)
+ * - `gemini -p` (reads prompt from stdin)
+ * - `codex exec -` (`-` reads prompt from stdin)
+ * - `opencode run` (reads prompt from stdin)
+ * - `agy -p` (Antigravity CLI headless print flag; accepts piped stdin)
+ *
+ * Permission flags are NEVER added by default (Q6): only flags explicitly configured by the
+ * owner in `.coop/config.json` (`runs.permissionFlags[adapterId]`) are passed.
+ */
+
 export interface HeadlessSpec {
-  /** Adapter id (`claude-code`, `gemini-cli`, `codex`, `opencode`, `antigravity`). */
-  adapterId: string;
-  /** Default executable name on PATH. */
-  command: string;
-  /** Base subcommand/flag args before permission flags and prompt. */
-  baseArgs: readonly string[];
-  /** How the prompt is placed in argv (`after-flag` puts it right after `baseArgs`, e.g. `-p <prompt>`). */
-  promptMode: 'after-base';
+  readonly adapterId: string;
+  readonly command: string;
+  /** Fixed subcommand / flags before stdin prompt, e.g. `['-p']` or `['exec', '-']`. */
+  readonly baseArgs: readonly string[];
 }
 
-/**
- * Headless CLI invocation specs per adapter (main plan §8, §13).
- * No auto-approve or permission flags are included here — those are opt-in per agent by the owner (Q6).
- */
 export const HEADLESS_SPECS: Readonly<Record<string, HeadlessSpec>> = {
   'claude-code': {
     adapterId: 'claude-code',
     command: 'claude',
     baseArgs: ['-p'],
-    promptMode: 'after-base',
   },
   'gemini-cli': {
     adapterId: 'gemini-cli',
     command: 'gemini',
     baseArgs: ['-p'],
-    promptMode: 'after-base',
   },
   codex: {
     adapterId: 'codex',
     command: 'codex',
-    baseArgs: ['exec'],
-    promptMode: 'after-base',
+    baseArgs: ['exec', '-'],
   },
   opencode: {
     adapterId: 'opencode',
     command: 'opencode',
     baseArgs: ['run'],
-    promptMode: 'after-base',
   },
   antigravity: {
     adapterId: 'antigravity',
     command: 'agy',
     baseArgs: ['-p'],
-    promptMode: 'after-base',
   },
 };
+
+export interface BuildHeadlessOptions {
+  /** Role prompt delivered to the CLI agent on stdin. */
+  prompt: string;
+  /** Owner-configured permission flags (default: none). */
+  permissionFlags?: readonly string[];
+  /** Override executable path (used by tests with a fake agent executable). */
+  commandOverride?: string;
+}
 
 export interface BuiltHeadlessCommand {
   adapterId: string;
   command: string;
   args: string[];
+  stdin: string;
 }
 
-export interface BuildHeadlessOptions {
-  prompt: string;
-  /** Owner-chosen permission flags for this adapter (empty by default per Q6). */
-  permissionFlags?: readonly string[];
-  /** Override executable path/name (e.g. a fake agent executable in tests). */
-  commandOverride?: string;
+const CONTROL_CHARS = /[\r\n\0]/;
+
+/** Characters that are unsafe to pass through `cmd.exe /d /c` on Windows. */
+export const UNSAFE_CMD_ARG = /["%!^&|<>\r\n\0]/;
+
+/** Returns true when `adapterId` has a headless CLI command specification. */
+export function adapterSupportsHeadless(adapterId: string): boolean {
+  return Object.hasOwn(HEADLESS_SPECS, adapterId.trim().toLowerCase());
 }
 
 /**
- * Builds the headless CLI invocation (`command` + `args`, no shell) for an adapter.
- * Permission flags are placed before the base prompt args; none are added by default.
+ * Builds the headless CLI invocation `{ command, args, stdin }` for `adapterId`.
+ * Throws if `adapterId` is unsupported or any permission flag contains control characters.
  */
 export function buildHeadlessCommand(
   adapterId: string,
   options: BuildHeadlessOptions,
 ): BuiltHeadlessCommand {
-  const spec = HEADLESS_SPECS[adapterId];
+  const key = adapterId.trim().toLowerCase();
+  const spec = HEADLESS_SPECS[key];
   if (!spec) {
     throw new Error(`Adapter "${adapterId}" does not have a headless CLI command.`);
   }
-  const flags = (options.permissionFlags ?? []).map((f) => f.trim()).filter(Boolean);
-  for (const flag of flags) {
-    if (/[\0\r\n]/.test(flag)) {
-      throw new Error(`Invalid permission flag for ${adapterId}: contains control characters.`);
+  const flags: string[] = [];
+  for (const raw of options.permissionFlags ?? []) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    if (CONTROL_CHARS.test(trimmed)) {
+      throw new Error(`Permission flag for "${key}" must not contain control characters.`);
     }
+    flags.push(trimmed);
   }
   return {
     adapterId: spec.adapterId,
     command: options.commandOverride?.trim() || spec.command,
-    args: [...flags, ...spec.baseArgs, options.prompt],
+    args: [...flags, ...spec.baseArgs],
+    stdin: options.prompt,
   };
-}
-
-export function adapterSupportsHeadless(adapterId: string): boolean {
-  return adapterId in HEADLESS_SPECS;
 }

@@ -848,3 +848,29 @@ code {
   flex-direction: column;
   gap: 8px;
 }
+
+/* Skills (CA-17) */
+.skill-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.skill-card {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  padding: 10px 12px;
+}
+
+.skill-card h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.skill-update {
+  margin-top: 12px;
+}

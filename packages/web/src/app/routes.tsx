@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/i18n.js';
 import { DispatchPage } from '../dispatch/DispatchPage.js';
 import { GraphPage } from '../graph/GraphPage.js';
 import { IssuesPage } from '../issues/IssuesPage.js';
+import { SkillsPage } from '../skills/SkillsPage.js';
 import { ProgressPage } from '../progress/ProgressPage.js';
 import { TaskPage } from '../task/TaskPage.js';
 import { CONNECT_COMMAND } from './common.js';
@@ -25,6 +26,7 @@ export function createRouter() {
         { path: 'dispatch', element: <DispatchPage /> },
         { path: 'tasks/:taskId', element: <TaskPage /> },
         { path: 'issues', element: <IssuesPage /> },
+        { path: 'skills', element: <SkillsPage /> },
         { path: '*', element: <UnknownView /> },
       ],
     },

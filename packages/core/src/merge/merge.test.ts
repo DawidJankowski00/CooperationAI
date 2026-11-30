@@ -108,7 +108,8 @@ function createRepoFixture(checks: string[] = ['node -e "process.exit(0)"']): {
   return { tempRoot, repoDir, wtDir, project };
 }
 
-describe('mergeTask (CA-20)', () => {
+// Real git merges and worktrees: slow under a full parallel run on Windows.
+describe('mergeTask (CA-20)', { timeout: 30_000 }, () => {
   it('merges a done task with --no-ff after checks pass, writes merged sha, removes worktree, and logs event', async () => {
     const { repoDir, wtDir, project } = createRepoFixture([
       "node -e \"const fs = require('node:fs'); if (!fs.existsSync('feature.txt')) process.exit(2);\"",

@@ -272,6 +272,53 @@ export interface StartRunPayload {
   prompt?: string;
 }
 
+/** An installed skill (main plan §10). */
+export interface InstalledSkill {
+  name: string;
+  source: string;
+  commit: string | null;
+  paths: string[];
+  hasScripts: boolean;
+  /** One of CooperationAI's own skills (managed by coop connect). */
+  own: boolean;
+}
+
+/** A skill from a source that is not trusted, waiting for the owner. */
+export interface SkillProposal {
+  name: string;
+  source: string;
+  commit: string;
+  path: string;
+  description: string;
+  installs: number;
+  reason: string;
+  preview: string;
+  files: string[];
+  hasScripts: boolean;
+}
+
+export interface SkillsSnapshot {
+  installed: InstalledSkill[];
+  proposals: SkillProposal[];
+  trustedSources: string[];
+}
+
+export interface SkillSearchResult {
+  terms: string[];
+  installed: { name: string; source: string; commit: string }[];
+  proposed: { name: string; source: string }[];
+  errors: string[];
+}
+
+export interface SkillUpdateCheck {
+  name: string;
+  source: string;
+  from: string;
+  to: string;
+  upToDate: boolean;
+  diff: string[];
+}
+
 export interface ApiClient {
   listProjects(): Promise<ProjectSummary[]>;
   /** Null when the project is not registered. */
@@ -321,6 +368,14 @@ export interface ApiClient {
   stopRun(projectId: string, runId: string): Promise<RunRecord>;
   /** Updates parallel run limit and/or per-agent permission flags in `.coop/config.json`. */
   setRunsConfig(projectId: string, change: Partial<RunsConfig>): Promise<RunsConfig>;
+  /** Null when the project is not registered. */
+  getSkills(projectId: string): Promise<SkillsSnapshot | null>;
+  searchSkills(projectId: string): Promise<SkillSearchResult>;
+  installSkill(projectId: string, source: string, name: string): Promise<void>;
+  dismissSkill(projectId: string, source: string, name: string): Promise<void>;
+  checkSkillUpdate(projectId: string, name: string): Promise<SkillUpdateCheck>;
+  updateSkill(projectId: string, name: string): Promise<void>;
+  removeSkill(projectId: string, name: string): Promise<void>;
   /** Subscribes to live server-sent events for a project; returns an unsubscribe function. */
   subscribeEvents(
     projectId: string,

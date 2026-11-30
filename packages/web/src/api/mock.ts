@@ -3,6 +3,8 @@ import {
   ApiError,
   type AgentTaskApprovalSettings,
   type ApiClient,
+  type InstalledSkill,
+  type SkillProposal,
   type DispatchSnapshot,
   type DispatchTask,
   type GraphData,
@@ -623,7 +625,123 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
     area: t.area,
   });
 
+  // Skills (CA-17): installed skills and proposals per project.
+  const skillsByProject = new Map<
+    string,
+    { installed: InstalledSkill[]; proposals: SkillProposal[] }
+  >(
+    projects.map((p) => [
+      p.id,
+      {
+        installed: [
+          {
+            name: 'coop-plan',
+            source: 'cooperationai',
+            commit: null,
+            paths: ['.claude/skills/coop-plan'],
+            hasScripts: false,
+            own: true,
+          },
+          {
+            name: 'react-best-practices',
+            source: 'vercel-labs/agent-skills',
+            commit: '1a2b3c4d5e6f7a8b9c0d',
+            paths: ['.claude/skills/react-best-practices'],
+            hasScripts: false,
+            own: false,
+          },
+        ],
+        proposals: [
+          {
+            name: 'vite-turbo',
+            source: 'someone/skills',
+            commit: 'f00dfeedf00dfeedf00d',
+            path: 'skills/vite-turbo',
+            description: 'Faster Vite builds',
+            installs: 1200,
+            reason: 'vite',
+            preview:
+              '---\nname: vite-turbo\ndescription: Faster Vite builds\n---\n\nRun scripts/setup.sh before building.',
+            files: ['scripts/setup.sh', 'SKILL.md'],
+            hasScripts: true,
+          },
+        ],
+      },
+    ]),
+  );
+  const skillsOf = (projectId: string) => {
+    const state = skillsByProject.get(projectId);
+    if (!state) throw new ApiError('Project not found.', 404);
+    return state;
+  };
+
   return {
+    getSkills: (projectId) => {
+      const state = skillsByProject.get(projectId);
+      return Promise.resolve(
+        state
+          ? {
+              installed: state.installed.map((s) => ({ ...s })),
+              proposals: state.proposals.map((s) => ({ ...s })),
+              trustedSources: ['anthropics/skills', 'openai/skills', 'vercel-labs/agent-skills'],
+            }
+          : null,
+      );
+    },
+    searchSkills: (projectId) => {
+      const state = skillsOf(projectId);
+      return Promise.resolve({
+        terms: ['react', 'vite'],
+        installed: [],
+        proposed: state.proposals.map((s) => ({ name: s.name, source: s.source })),
+        errors: [],
+      });
+    },
+    installSkill: (projectId, source, name) => {
+      const state = skillsOf(projectId);
+      const proposal = state.proposals.find((s) => s.source === source && s.name === name);
+      if (!proposal) return Promise.reject(new ApiError(`${name} not found in ${source}`, 409));
+      state.proposals = state.proposals.filter((s) => s !== proposal);
+      state.installed.push({
+        name,
+        source,
+        commit: proposal.commit,
+        paths: [`.claude/skills/${name}`],
+        hasScripts: proposal.hasScripts,
+        own: false,
+      });
+      return Promise.resolve();
+    },
+    dismissSkill: (projectId, source, name) => {
+      const state = skillsOf(projectId);
+      state.proposals = state.proposals.filter((s) => !(s.source === source && s.name === name));
+      return Promise.resolve();
+    },
+    checkSkillUpdate: (projectId, name) => {
+      const skill = skillsOf(projectId).installed.find((s) => s.name === name);
+      if (!skill || skill.own)
+        return Promise.reject(
+          new ApiError(`${name} is not a skill installed from another source`, 409),
+        );
+      return Promise.resolve({
+        name,
+        source: skill.source,
+        from: skill.commit ?? '',
+        to: 'abcdef1234567890abcd',
+        upToDate: false,
+        diff: ['SKILL.md:', '  - Prefer class components.', '  + Prefer function components.'],
+      });
+    },
+    updateSkill: (projectId, name) => {
+      const skill = skillsOf(projectId).installed.find((s) => s.name === name);
+      if (skill) skill.commit = 'abcdef1234567890abcd';
+      return Promise.resolve();
+    },
+    removeSkill: (projectId, name) => {
+      const state = skillsOf(projectId);
+      state.installed = state.installed.filter((s) => s.name !== name || s.own);
+      return Promise.resolve();
+    },
     getInbox: (projectId) => {
       const store = stateByProject.get(projectId);
       const seen = seenByProject.get(projectId);

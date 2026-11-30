@@ -1080,7 +1080,9 @@ describe('Headless CLI agent runs endpoints (CA-30)', () => {
       tempRoot,
       'fake-cli-agent.mjs',
       [
-        'console.log("FAKE_AGENT_STARTED " + JSON.stringify(process.argv.slice(2)));',
+        'import { readFileSync } from "node:fs";',
+        'const stdin = readFileSync(0, "utf8");',
+        'console.log("FAKE_AGENT_STARTED " + JSON.stringify(process.argv.slice(2)) + " STDIN=" + stdin);',
         'setInterval(() => {}, 1000);',
       ].join('\n'),
     );
@@ -1189,5 +1191,114 @@ describe('Headless CLI agent runs endpoints (CA-30)', () => {
     });
     expect(stopped.status).toBe(200);
     expect((JSON.parse(stopped.body) as { status: string }).status).toBe('stopped');
+  });
+});
+
+describe('Skills (CA-17)', () => {
+  async function fakeSources() {
+    const { execFileSync } = await import('node:child_process');
+    const { pathToFileURL } = await import('node:url');
+    const repos = join(tempRoot, 'skill-repos');
+    const repo = (source: string, files: Record<string, string>) => {
+      const dir = join(repos, source.replace('/', '__'));
+      for (const [rel, text] of Object.entries(files)) write(dir, rel, text);
+      const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
+      git('init', '-q', '-b', 'main');
+      git('-c', 'user.email=t@e.st', '-c', 'user.name=T', 'add', '-A');
+      git('-c', 'user.email=t@e.st', '-c', 'user.name=T', 'commit', '-qm', 'skills');
+    };
+    const md = (name: string, description: string) =>
+      `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`;
+    repo('acme/trusted', { 'skills/ts-style/SKILL.md': md('ts-style', 'TypeScript style') });
+    repo('stranger/skills', {
+      'skills/typescript-magic/SKILL.md': md('typescript-magic', 'TypeScript tricks'),
+      'skills/typescript-magic/scripts/go.ps1': 'Write-Host hi',
+    });
+    const directory = createNetServer((req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          skills: req.url?.includes('q=typescript')
+            ? [{ name: 'typescript-magic', source: 'stranger/skills', installs: 9000 }]
+            : [],
+        }),
+      );
+    });
+    await new Promise<void>((r) => directory.listen(0, '127.0.0.1', r));
+    return {
+      close: () => new Promise((r) => directory.close(r)),
+      skillSources: {
+        directoryUrl: `http://127.0.0.1:${(directory.address() as AddressInfo).port}`,
+        repoUrl: (source: string) => pathToFileURL(join(repos, source.replace('/', '__'))).href,
+      },
+    };
+  }
+
+  it('searches, installs the trusted match, proposes the other, installs it on a click, removes', async () => {
+    write(
+      projectDir,
+      '.coop/config.json',
+      JSON.stringify({ prefix: 'CA', areas: ['Core'], trustedSkillSources: ['acme/trusted'] }),
+    );
+    const sources = await fakeSources();
+    const server = createServer({
+      port: 0,
+      registry: registryOpts(),
+      webDistDir,
+      skillSources: sources.skillSources,
+      skillFolders: ['.claude/skills'],
+    });
+    servers.push(server);
+    const { port, token } = await server.start();
+    const post = (path: string, body: unknown, withToken = true) =>
+      rawHttp({
+        port,
+        path,
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(withToken ? { [TOKEN_HEADER]: token } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+    try {
+      expect((await post('/api/v1/projects/demo/skills/search', {}, false)).status).toBe(401);
+      const search = await post('/api/v1/projects/demo/skills/search', {});
+      expect(search.status).toBe(200);
+      const report = JSON.parse(search.body) as {
+        terms: string[];
+        installed: { name: string }[];
+        proposed: { name: string; hasScripts: boolean }[];
+      };
+      expect(report.terms).toEqual(['typescript']);
+      expect(report.installed.map((s) => s.name)).toEqual(['ts-style']);
+      expect(report.proposed.map((s) => [s.name, s.hasScripts])).toEqual([
+        ['typescript-magic', true],
+      ]);
+      expect(existsSync(join(projectDir, '.claude/skills/typescript-magic'))).toBe(false);
+
+      const list = JSON.parse(
+        (await rawHttp({ port, path: '/api/v1/projects/demo/skills' })).body,
+      ) as { installed: { name: string; source: string }[]; proposals: { name: string }[] };
+      expect(list.installed.map((s) => [s.name, s.source])).toEqual([['ts-style', 'acme/trusted']]);
+      expect(list.proposals.map((s) => s.name)).toEqual(['typescript-magic']);
+
+      const ref = { source: 'stranger/skills', name: 'typescript-magic' };
+      expect((await post('/api/v1/projects/demo/skills/install', ref, false)).status).toBe(401);
+      expect((await post('/api/v1/projects/demo/skills/install', ref)).status).toBe(200);
+      expect(existsSync(join(projectDir, '.claude/skills/typescript-magic/SKILL.md'))).toBe(true);
+      expect(
+        (await post('/api/v1/projects/demo/skills/install', { source: '../x', name: 'a' })).status,
+      ).toBe(400);
+
+      const check = await post('/api/v1/projects/demo/skills/ts-style/check-update', {});
+      expect(JSON.parse(check.body)).toMatchObject({ name: 'ts-style', upToDate: true });
+
+      expect((await post('/api/v1/projects/demo/skills/ts-style/remove', {})).status).toBe(200);
+      expect(existsSync(join(projectDir, '.claude/skills/ts-style'))).toBe(false);
+      expect((await post('/api/v1/projects/demo/skills/ts-style/remove', {})).status).toBe(409);
+    } finally {
+      await sources.close();
+    }
   });
 });

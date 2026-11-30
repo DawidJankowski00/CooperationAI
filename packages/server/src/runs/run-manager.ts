@@ -1,12 +1,13 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {
+  UNSAFE_CMD_ARG,
+  adapterById,
   adapterSupportsHeadless,
   buildHeadlessCommand,
-  adapterById,
 } from '@cooperationai/adapters';
 import {
   authorFamily,
@@ -90,6 +91,38 @@ function makeRunId(taskId: string, now: Date): string {
     .slice(0, 14);
   const rand = randomBytes(3).toString('hex');
   return `${taskId.toLowerCase()}-${stamp}-${rand}`;
+}
+
+function normalizeForCompare(p: string): string {
+  const resolved = resolve(p).replaceAll('\\', '/').replace(/\/+$/, '');
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/**
+ * Returns `worktree` only when it exists AND is a registered git worktree of `projectRoot`;
+ * otherwise falls back to `projectRoot` so an untrusted task file cannot point a run at an
+ * arbitrary folder on disk.
+ */
+function resolveSafeWorkdir(projectRoot: string, worktree: string | null): string {
+  if (!worktree || !existsSync(worktree)) return projectRoot;
+  try {
+    const out = execFileSync('git', ['worktree', 'list', '--porcelain'], {
+      cwd: projectRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const wanted = normalizeForCompare(worktree);
+    for (const line of out.split(/\r?\n/)) {
+      if (!line.startsWith('worktree ')) continue;
+      const entry = line.slice('worktree '.length).trim();
+      if (entry && normalizeForCompare(entry) === wanted) {
+        return worktree;
+      }
+    }
+  } catch {
+    // Not a git repository or git unavailable: stay in projectRoot.
+  }
+  return projectRoot;
 }
 
 /**
@@ -201,7 +234,7 @@ export class RunManager {
       );
     }
 
-    const cwd = task.worktree && existsSync(task.worktree) ? task.worktree : project.root;
+    const cwd = resolveSafeWorkdir(project.root, task.worktree);
     const prompt =
       input.prompt ??
       rolePrompt(input.role, input.language ?? 'en', {
@@ -241,6 +274,16 @@ export class RunManager {
 
     const isBatch = process.platform === 'win32' && /\.(cmd|bat)$/i.test(resolved);
     const fullArgs = [...prependArgs, ...built.args];
+    if (isBatch) {
+      for (const arg of fullArgs) {
+        if (UNSAFE_CMD_ARG.test(arg)) {
+          throw new ServerActionError(
+            400,
+            `Argument "${arg}" contains characters unsafe for Windows .cmd execution.`,
+          );
+        }
+      }
+    }
     const spawnCmd = isBatch ? (env['ComSpec'] ?? 'cmd.exe') : resolved;
     const spawnArgs = isBatch ? ['/d', '/c', resolved, ...fullArgs] : fullArgs;
 
@@ -257,8 +300,14 @@ export class RunManager {
       shell: false,
       detached: process.platform !== 'win32',
       windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
+    if (child.stdin) {
+      child.stdin.on('error', () => {
+        // Ignore EPIPE when the agent exits before consuming stdin.
+      });
+      child.stdin.end(built.stdin, 'utf8');
+    }
 
     const record: RunRecord = {
       id,
