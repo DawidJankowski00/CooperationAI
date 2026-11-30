@@ -18,7 +18,7 @@ estimate: 0.5d
 branch: fix/verify-headless-commands
 worktree: C:\dev\CooperationAI-wt\CA-40
 round: 1
-merged:
+merged: 5b684fb
 issue:
 blocked_reason:
 ---

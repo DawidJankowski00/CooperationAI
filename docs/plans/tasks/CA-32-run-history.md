@@ -18,7 +18,7 @@ estimate: 1d
 branch: feat/run-history
 worktree: C:\dev\CooperationAI-wt\CA-32
 round: 1
-merged:
+merged: 695b0f6
 issue:
 blocked_reason:
 ---
