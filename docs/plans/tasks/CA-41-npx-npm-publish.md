@@ -5,18 +5,18 @@ area: Release
 kind: task
 parent:
 origin: agent:antigravity
-status: todo
+status: in_progress
 assignee:
-author:
-author_family:
+author: claude-code
+author_family: claude
 reviewer:
 reviewer_family:
 depends_on: [CA-22]
 blocked_by: []
-files: [package.json, packages/cli/package.json, README.md, docs/guides/**]
+files: [package.json, packages/cli/**, packages/adapters/src/skills/skill-files.ts, README.md, docs/guides/**, .github/workflows/**]
 estimate: 0.5d
-branch:
-worktree:
+branch: build/npm-package
+worktree: C:\dev\CooperationAI-wt\CA-41
 round: 0
 merged:
 issue:
