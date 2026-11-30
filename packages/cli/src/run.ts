@@ -215,6 +215,7 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
       case 'worktree': {
         const report = await createTaskWorktree(project, {
           taskId: needId(),
+          env: io.env,
           now: io.now(),
           ...(values.branch ? { branch: values.branch } : {}),
           ...(values.base ? { base: values.base } : {}),

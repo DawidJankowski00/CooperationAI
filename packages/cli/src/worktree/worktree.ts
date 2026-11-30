@@ -2,7 +2,15 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { antigravity, isOurRulesCopy, renderRulesCopy } from '@cooperationai/adapters';
+import {
+  antigravity,
+  detectAdapters,
+  formatSkillsReport,
+  installOwnSkills,
+  isOurRulesCopy,
+  renderRulesCopy,
+  type SkillsReport,
+} from '@cooperationai/adapters';
 import {
   appendEvent,
   ensureGitExcludes,
@@ -23,6 +31,7 @@ export interface WorktreeOptions {
   branch?: string;
   /** The branch to start from; default the main checkout's current branch. */
   base?: string;
+  env?: NodeJS.ProcessEnv;
   now: Date;
 }
 
@@ -33,6 +42,7 @@ export interface WorktreeReport {
   base: string;
   rules: string;
   stubs: string[];
+  skills: Pick<SkillsReport, 'created' | 'changed' | 'skipped'>;
   skipped: { path: string; reason: string }[];
 }
 
@@ -116,6 +126,31 @@ export async function createTaskWorktree(
       if (existing === null) toExclude.push(`/${antigravity.rulesCopy}`);
     }
   }
+  // Install CooperationAI's own skills for detected tools (without creating `.coop/` in the worktree).
+  const env = options.env ?? process.env;
+  const home = env['HOME'] ?? env['USERPROFILE'];
+  const detectedAdapters = detectAdapters({
+    env,
+    ...(home ? { home } : {}),
+  });
+  let skills: Pick<SkillsReport, 'created' | 'changed' | 'skipped'> = {
+    created: [],
+    changed: [],
+    skipped: [],
+  };
+  if (detectedAdapters.length > 0) {
+    const skillsReport = await installOwnSkills(
+      path,
+      detectedAdapters.map((d) => d.adapter),
+      { writeLock: false },
+    );
+    skills = {
+      created: skillsReport.created,
+      changed: skillsReport.changed,
+      skipped: skillsReport.skipped,
+    };
+    toExclude.push(...skillsReport.excludes);
+  }
   // The exclude file is shared by every worktree of the repository.
   await ensureGitExcludes(project.root, toExclude);
 
@@ -130,16 +165,30 @@ export async function createTaskWorktree(
     task_id: id,
     note: `worktree ${path} on ${branch} (from ${base})`,
   });
-  return { taskId: id, path, branch, base, rules, stubs: files.stubs, skipped: files.skipped };
+  return {
+    taskId: id,
+    path,
+    branch,
+    base,
+    rules,
+    stubs: files.stubs,
+    skills,
+    skipped: files.skipped,
+  };
 }
 
 export function formatWorktreeReport(r: WorktreeReport): string {
+  const formattedSkills = formatSkillsReport({ ...r.skills, excludes: [] });
+  const skillsLines = formattedSkills
+    ? ['Skills:', ...formattedSkills.split('\n').map((l) => `  ${l}`)]
+    : ['Skills: none installed (no agent tools detected)'];
   return [
     `Worktree for ${r.taskId}: ${r.path}`,
     `Branch: ${r.branch} (from ${r.base}). Recorded in the task file.`,
     r.stubs.length
       ? `Rules for agents: ${r.stubs.join(', ')} point to ${r.rules}`
       : `Rules: ${r.rules}`,
+    ...skillsLines,
     ...r.skipped.map((s) => `Kept: ${s.path} — ${s.reason}`),
     `Open your agent in ${r.path} and work only there.`,
     '',

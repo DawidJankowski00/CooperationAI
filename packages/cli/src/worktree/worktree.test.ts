@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseTaskFile } from '@cooperationai/core';
@@ -132,6 +133,50 @@ describe('coop worktree', () => {
     expect((JSON.parse(board.out) as { tasks: { id: string }[] }).tasks.map((t) => t.id)).toEqual([
       'CA-07',
     ]);
+  });
+
+  it('installs own skills for detected tools, excludes them cleanly, and keeps .coop out of the worktree (CA-28 DoD)', async () => {
+    const fakeBin = mkdtempSync(join(tmpdir(), 'coop-wt-bin-'));
+    try {
+      mkdirSync(fakeBin, { recursive: true });
+      writeFileSync(join(fakeBin, process.platform === 'win32' ? 'claude.cmd' : 'claude'), '');
+      p = testProject({}, 'demo', { PATH: fakeBin, PATHEXT: '.EXE;.CMD' });
+      p.task('CA-07', { title: 'Progress view' });
+      expect((await p.coop('connect')).code).toBe(0);
+
+      const res = await p.coop('worktree', 'CA-07', '--branch', 'feat/progress-view');
+      expect(res.code).toBe(0);
+      expect(res.out).toContain('Skills:');
+      expect(res.out).toContain('+ .claude/skills/coop-workflow');
+
+      const wtPath = join(p.root, '..', 'demo-wt', 'CA-07');
+      expect(existsSync(join(wtPath, '.claude', 'skills', 'coop-workflow', 'SKILL.md'))).toBe(true);
+      expect(existsSync(join(wtPath, '.claude', 'skills', 'coop-plan', 'SKILL.md'))).toBe(true);
+      expect(existsSync(join(wtPath, '.claude', 'skills', 'coop-skill-scout', 'SKILL.md'))).toBe(
+        true,
+      );
+      expect(existsSync(join(wtPath, '.coop'))).toBe(false);
+      expect(gitIn(wtPath, 'status', '--short').trim()).toBe('');
+
+      // Agents inside the worktree still reach the main checkout board.
+      const board = await p.coopIn(wtPath, 'board', '--json');
+      expect(board.code).toBe(0);
+      expect((JSON.parse(board.out) as { tasks: { id: string }[] }).tasks.map((t) => t.id)).toEqual(
+        ['CA-07'],
+      );
+    } finally {
+      rmSync(fakeBin, { recursive: true, force: true });
+    }
+  });
+
+  it('installs no skills and says so when no agent tool is detected', async () => {
+    p = testProject();
+    p.task('CA-07', { title: 'Progress view' });
+    expect((await p.coop('connect')).code).toBe(0);
+
+    const res = await p.coop('worktree', 'CA-07', '--branch', 'feat/progress-view');
+    expect(res.code).toBe(0);
+    expect(res.out).toContain('Skills: none installed (no agent tools detected)');
   });
 });
 
