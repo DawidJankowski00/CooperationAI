@@ -17,6 +17,7 @@ import {
   type ImportIssuesResponse,
   type IssueItem,
   type IssuesSnapshot,
+  type MergeTaskResponse,
   type ProgressSnapshot,
   type ProjectAbout,
   type ProjectBoard,
@@ -58,13 +59,15 @@ async function mutateJson<T>(
   });
   if (!response.ok) {
     let detail = `${response.status} ${response.statusText}`;
+    let output: string | undefined;
     try {
-      const json = (await response.json()) as { error?: string };
+      const json = (await response.json()) as { error?: string; output?: string };
       if (json.error) detail = json.error;
+      if (json.output) output = json.output;
     } catch {
       // Keep status text when body is not JSON.
     }
-    throw new ApiError(detail, response.status);
+    throw new ApiError(detail, response.status, output);
   }
   return (await response.json()) as T;
 }
@@ -238,6 +241,14 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         'PATCH',
         `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`,
         patch,
+        fetcher,
+      );
+    },
+    mergeTask(projectId, taskId): Promise<MergeTaskResponse> {
+      return mutateJson<MergeTaskResponse>(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/merge`,
+        {},
         fetcher,
       );
     },

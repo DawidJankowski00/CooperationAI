@@ -8,6 +8,7 @@ export * from './detect/index.js';
 export * from './project/index.js';
 export * from './templates/index.js';
 export * from './github/index.js';
+export * from './merge/index.js';
 
 /** Package name, used by the workspace smoke tests. */
 export const packageName = '@cooperationai/core';

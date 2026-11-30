@@ -154,6 +154,13 @@ export interface EditTaskPayload {
   body?: string;
 }
 
+export interface MergeTaskResponse {
+  id: string;
+  sha: string;
+  branch: string;
+  worktreeRemoved: boolean;
+}
+
 export interface IssueItem {
   number: number;
   title: string;
@@ -211,6 +218,7 @@ export interface ApiClient {
     payload: CreateTaskPayload,
   ): Promise<{ id: string; status: string }>;
   editTask(projectId: string, taskId: string, patch: EditTaskPayload): Promise<void>;
+  mergeTask(projectId: string, taskId: string): Promise<MergeTaskResponse>;
   /** Null when the project is not registered. */
   getIssues(projectId: string, label?: string): Promise<IssuesSnapshot | null>;
   /** Imports one issue (when `issueNumber` is given) or all labelled issues. */
@@ -230,6 +238,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly output?: string,
   ) {
     super(message);
   }

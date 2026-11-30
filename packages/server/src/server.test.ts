@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer as createNetServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -728,5 +736,109 @@ describe('Task & Dispatch endpoints (CA-09)', () => {
     });
     expect(bigEstimate.status).toBe(400);
     expect(JSON.parse(bigEstimate.body).error).toContain('5d');
+  });
+});
+
+describe('Merge endpoint (CA-20)', () => {
+  it('enforces token (401), blocks on failing check (409 with output), and merges on passing check (200)', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const git = (cwd: string, args: string[]) =>
+      execFileSync('git', args, {
+        cwd,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim();
+
+    git(projectDir, ['init', '-b', 'main']);
+    git(projectDir, ['config', 'user.email', 'test@example.com']);
+    git(projectDir, ['config', 'user.name', 'Test User']);
+    write(projectDir, '.git/info/exclude', '/.coop/\n');
+    write(projectDir, 'README.md', '# Demo\n');
+    git(projectDir, ['add', 'README.md', 'package.json', 'tsconfig.json']);
+    git(projectDir, ['commit', '-m', 'init']);
+
+    const wtDir = join(tempRoot, 'wt-CA-05');
+    git(projectDir, ['worktree', 'add', '-b', 'feat/merge-route', wtDir, 'main']);
+    write(wtDir, 'merged-file.txt', 'ok\n');
+    git(wtDir, ['add', 'merged-file.txt']);
+    git(wtDir, ['commit', '-m', 'feat: add merged-file']);
+
+    write(
+      projectDir,
+      '.coop/config.json',
+      JSON.stringify({
+        prefix: 'CA',
+        areas: ['Core'],
+        checks: ['node -e "console.error(\'SERVER_CHECK_FAIL\'); process.exit(1)"'],
+      }),
+    );
+    makeTask('CA-05', {
+      status: 'done',
+      depends_on: '[CA-01]',
+      branch: 'feat/merge-route',
+      worktree: wtDir,
+    });
+
+    const { port, token } = await startTestServer();
+    const authHeaders = { 'content-type': 'application/json', 'x-coop-token': token };
+
+    // 401 without token.
+    const unauth = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks/CA-05/merge',
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+    expect(unauth.status).toBe(401);
+
+    // 409 when check fails, with clear output and nothing merged.
+    const failed = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks/CA-05/merge',
+      method: 'POST',
+      headers: authHeaders,
+      body: '{}',
+    });
+    expect(failed.status).toBe(409);
+    const failedBody = JSON.parse(failed.body) as {
+      error: string;
+      kind: string;
+      output?: string;
+    };
+    expect(failedBody.kind).toBe('checks_failed');
+    expect(failedBody.output).toContain('SERVER_CHECK_FAIL');
+    expect(existsSync(join(projectDir, 'merged-file.txt'))).toBe(false);
+
+    // Switch to passing check -> 200 and merged on disk.
+    write(
+      projectDir,
+      '.coop/config.json',
+      JSON.stringify({
+        prefix: 'CA',
+        areas: ['Core'],
+        checks: ['node -e "process.exit(0)"'],
+      }),
+    );
+    const merged = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/tasks/CA-05/merge',
+      method: 'POST',
+      headers: authHeaders,
+      body: '{}',
+    });
+    expect(merged.status).toBe(200);
+    const mergedBody = JSON.parse(merged.body) as {
+      id: string;
+      sha: string;
+      worktreeRemoved: boolean;
+    };
+    expect(mergedBody.id).toBe('CA-05');
+    expect(mergedBody.sha).toBeTruthy();
+    expect(mergedBody.worktreeRemoved).toBe(true);
+    expect(existsSync(join(projectDir, 'merged-file.txt'))).toBe(true);
+    expect(readFileSync(join(projectDir, '.coop', 'tasks', 'CA-05-task.md'), 'utf8')).toContain(
+      `merged: ${mergedBody.sha}`,
+    );
   });
 });
