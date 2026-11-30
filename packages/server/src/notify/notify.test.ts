@@ -6,7 +6,12 @@ import { loadProjectState, openProject, Presence, whoIsDoingWhat } from '@cooper
 import { collectAttention } from './attention.js';
 import { Notifier } from './notifier.js';
 import { inQuietHours, parseClock } from './quiet-hours.js';
-import { encodePowerShell, sendWindowsToast, windowsToastScript } from './toast.js';
+import {
+  encodePowerShell,
+  sendWindowsToast,
+  WINDOWS_TOAST_APP_ID,
+  windowsToastScript,
+} from './toast.js';
 import type { Attention } from './attention.js';
 
 let root: string;
@@ -188,6 +193,7 @@ describe('Windows toast', () => {
     expect(script).toMatch(/LoadXml\('<toast>.*<\/toast>'\)/);
     const loadXml = script.split('\n').find((l) => l.startsWith('$doc.LoadXml')) ?? '';
     expect(loadXml.match(/'/g)).toHaveLength(2); // only the PowerShell string delimiters
+    expect(script).toContain(`CreateToastNotifier('${WINDOWS_TOAST_APP_ID}')`);
   });
 
   it('runs PowerShell with the script encoded, only on Windows', async () => {
