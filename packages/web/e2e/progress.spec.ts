@@ -167,7 +167,7 @@ test.describe('live SSE updates from disk', () => {
       expect(stillSameDocument).toBe(true);
     } finally {
       await server.close();
-      rmSync(tempRoot, { recursive: true, force: true });
+      rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   });
 });

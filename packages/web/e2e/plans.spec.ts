@@ -154,7 +154,7 @@ test.describe('First plan from an agent, accepted on the page (live server)', ()
     } finally {
       await agent.close();
       await server.close();
-      rmSync(tempRoot, { recursive: true, force: true });
+      rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   });
 });

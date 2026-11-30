@@ -1,9 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { writeFileAtomic } from '@cooperationai/core';
+import { lineDiff, readSkillsLock, SKILLS_LOCK_FILE, writeFileAtomic } from '@cooperationai/core';
 import type { AgentAdapter } from '../types.js';
-import { lineDiff } from './diff.js';
 import {
   hashSkill,
   hashSkillDir,
@@ -12,20 +11,12 @@ import {
   readSkillFiles,
 } from './skill-files.js';
 
-export const SKILLS_LOCK_FILE = '.coop/skills.lock.json';
-
-/** One installed skill in `.coop/skills.lock.json`. Third-party skills (CA-17) add `commit`. */
-export interface LockedSkill {
-  source: string;
-  hash: string;
-  /** Folders it was copied into, relative to the project root. */
-  paths: string[];
-}
-
-export interface SkillsLock {
-  version: 1;
-  skills: Record<string, LockedSkill>;
-}
+export {
+  readSkillsLock,
+  SKILLS_LOCK_FILE,
+  type LockedSkill,
+  type SkillsLock,
+} from '@cooperationai/core';
 
 export interface SkillsReport {
   created: string[];
@@ -43,17 +34,6 @@ export interface InstallSkillsOptions {
   names?: readonly string[];
   /** Write `.coop/skills.lock.json` inside `root` (default: `true`; set `false` for worktrees). */
   writeLock?: boolean;
-}
-
-export function readSkillsLock(root: string): SkillsLock {
-  const file = join(root, SKILLS_LOCK_FILE);
-  if (!existsSync(file)) return { version: 1, skills: {} };
-  try {
-    const parsed = JSON.parse(readFileSync(file, 'utf8')) as Partial<SkillsLock>;
-    return { version: 1, skills: { ...(parsed.skills ?? {}) } };
-  } catch {
-    return { version: 1, skills: {} };
-  }
 }
 
 async function copySkill(files: ReadonlyMap<string, string>, target: string): Promise<void> {

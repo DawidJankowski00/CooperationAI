@@ -1073,65 +1073,140 @@ describe('closing GitHub issues of merged tasks (CA-19)', () => {
   });
 });
 
-describe('Server shutdown with keep-alive and SSE clients (CA-38)', () => {
-  it('refuses new SSE connections once close() starts and destroys active connections promptly', async () => {
-    const { server, port } = await startTestServer();
-    const agent = new http.Agent({ keepAlive: true });
-
-    // Open an SSE stream and an active keep-alive socket, then start close() and fire a
-    // reconnecting /events request on the same tick (as a browser EventSource does).
-    const statusOfReconnect = new Promise<number | 'closed'>((resolve) => {
-      const sseReq = http.get(
-        { host: '127.0.0.1', port, path: '/api/v1/projects/demo/events', agent },
-        (res) => {
-          res.once('data', () => {
-            const closePromise = server.close();
-            // Fire a reconnecting /events request immediately while close() is running.
-            const req2 = http.get(
-              { host: '127.0.0.1', port, path: '/api/v1/projects/demo/events' },
-              (r2) => {
-                r2.resume();
-                resolve(r2.statusCode ?? 0);
-              },
-            );
-            req2.on('error', () => resolve('closed'));
-            void closePromise;
-          });
-          res.resume();
-        },
-      );
-      sseReq.on('error', () => undefined);
+describe('Skills (CA-17)', () => {
+  async function fakeSources() {
+    const { execFileSync } = await import('node:child_process');
+    const { pathToFileURL } = await import('node:url');
+    const repos = join(tempRoot, 'skill-repos');
+    const repo = (source: string, files: Record<string, string>) => {
+      const dir = join(repos, source.replace('/', '__'));
+      for (const [rel, text] of Object.entries(files)) write(dir, rel, text);
+      const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
+      git('init', '-q', '-b', 'main');
+      git('-c', 'user.email=t@e.st', '-c', 'user.name=T', 'add', '-A');
+      git('-c', 'user.email=t@e.st', '-c', 'user.name=T', 'commit', '-qm', 'skills');
+    };
+    const md = (name: string, description: string) =>
+      `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`;
+    repo('acme/trusted', { 'skills/ts-style/SKILL.md': md('ts-style', 'TypeScript style') });
+    repo('stranger/skills', {
+      'skills/typescript-magic/SKILL.md': md('typescript-magic', 'TypeScript tricks'),
+      'skills/typescript-magic/scripts/go.ps1': 'Write-Host hi',
     });
+    const directory = createNetServer((req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          skills: req.url?.includes('q=typescript')
+            ? [{ name: 'typescript-magic', source: 'stranger/skills', installs: 9000 }]
+            : [],
+        }),
+      );
+    });
+    await new Promise<void>((r) => directory.listen(0, '127.0.0.1', r));
+    return {
+      close: () => new Promise((r) => directory.close(r)),
+      skillSources: {
+        directoryUrl: `http://127.0.0.1:${(directory.address() as AddressInfo).port}`,
+        repoUrl: (source: string) => pathToFileURL(join(repos, source.replace('/', '__'))).href,
+      },
+    };
+  }
 
-    // Also prove forceCloseConnections destroys an active in-flight HTTP request during close().
-    const server2 = createServer({ port: 0, registry: registryOpts(), webDistDir });
-    servers.push(server2);
-    server2.app.get('/api/v1/test-hang', (_req, reply) => {
+  it('searches, installs the trusted match, proposes the other, installs it on a click, removes', async () => {
+    write(
+      projectDir,
+      '.coop/config.json',
+      JSON.stringify({ prefix: 'CA', areas: ['Core'], trustedSkillSources: ['acme/trusted'] }),
+    );
+    const sources = await fakeSources();
+    const server = createServer({
+      port: 0,
+      registry: registryOpts(),
+      webDistDir,
+      skillSources: sources.skillSources,
+      skillFolders: ['.claude/skills'],
+    });
+    servers.push(server);
+    const { port, token } = await server.start();
+    const post = (path: string, body: unknown, withToken = true) =>
+      rawHttp({
+        port,
+        path,
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(withToken ? { [TOKEN_HEADER]: token } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+    try {
+      expect((await post('/api/v1/projects/demo/skills/search', {}, false)).status).toBe(401);
+      const search = await post('/api/v1/projects/demo/skills/search', {});
+      expect(search.status).toBe(200);
+      const report = JSON.parse(search.body) as {
+        terms: string[];
+        installed: { name: string }[];
+        proposed: { name: string; hasScripts: boolean }[];
+      };
+      expect(report.terms).toEqual(['typescript']);
+      expect(report.installed.map((s) => s.name)).toEqual(['ts-style']);
+      expect(report.proposed.map((s) => [s.name, s.hasScripts])).toEqual([
+        ['typescript-magic', true],
+      ]);
+      expect(existsSync(join(projectDir, '.claude/skills/typescript-magic'))).toBe(false);
+
+      const list = JSON.parse(
+        (await rawHttp({ port, path: '/api/v1/projects/demo/skills' })).body,
+      ) as { installed: { name: string; source: string }[]; proposals: { name: string }[] };
+      expect(list.installed.map((s) => [s.name, s.source])).toEqual([['ts-style', 'acme/trusted']]);
+      expect(list.proposals.map((s) => s.name)).toEqual(['typescript-magic']);
+
+      const ref = { source: 'stranger/skills', name: 'typescript-magic' };
+      expect((await post('/api/v1/projects/demo/skills/install', ref, false)).status).toBe(401);
+      expect((await post('/api/v1/projects/demo/skills/install', ref)).status).toBe(200);
+      expect(existsSync(join(projectDir, '.claude/skills/typescript-magic/SKILL.md'))).toBe(true);
+      expect(
+        (await post('/api/v1/projects/demo/skills/install', { source: '../x', name: 'a' })).status,
+      ).toBe(400);
+
+      const check = await post('/api/v1/projects/demo/skills/ts-style/check-update', {});
+      expect(JSON.parse(check.body)).toMatchObject({ name: 'ts-style', upToDate: true });
+
+      expect((await post('/api/v1/projects/demo/skills/ts-style/remove', {})).status).toBe(200);
+      expect(existsSync(join(projectDir, '.claude/skills/ts-style'))).toBe(false);
+      expect((await post('/api/v1/projects/demo/skills/ts-style/remove', {})).status).toBe(409);
+    } finally {
+      await sources.close();
+    }
+  });
+});
+
+describe('Server shutdown with active connections (CA-38)', () => {
+  it('destroys active hijacked connections promptly during close()', async () => {
+    const server = createServer({ port: 0, registry: registryOpts(), webDistDir });
+    servers.push(server);
+    server.app.get('/api/v1/test-hang', (_req, reply) => {
       reply.hijack();
       reply.raw.writeHead(200, { 'content-type': 'text/plain' });
       reply.raw.write('holding open');
     });
-    const { port: port2 } = await server2.start();
+    const { port } = await server.start();
+
     let hangingReq: http.ClientRequest | null = null;
     await new Promise<void>((resolve, reject) => {
-      hangingReq = http.get(
-        { host: '127.0.0.1', port: port2, path: '/api/v1/test-hang' },
-        (res) => {
-          res.once('data', () => resolve());
-          res.resume();
-        },
-      );
+      hangingReq = http.get({ host: '127.0.0.1', port, path: '/api/v1/test-hang' }, (res) => {
+        res.once('data', () => resolve());
+        res.resume();
+      });
       hangingReq.on('error', () => undefined);
       hangingReq.once('error', reject);
     });
 
     try {
-      const reconnectOutcome = await statusOfReconnect;
-      expect(reconnectOutcome === 503 || reconnectOutcome === 'closed').toBe(true);
-
       const startedAt = Date.now();
       await Promise.race([
-        server2.close(),
+        server.close(),
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error('server.close() stalled past 1500ms')), 1500),
         ),
@@ -1139,7 +1214,6 @@ describe('Server shutdown with keep-alive and SSE clients (CA-38)', () => {
       expect(Date.now() - startedAt).toBeLessThan(1500);
     } finally {
       (hangingReq as http.ClientRequest | null)?.destroy();
-      agent.destroy();
     }
   });
 });

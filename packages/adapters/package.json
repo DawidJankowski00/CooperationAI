@@ -20,9 +20,5 @@
   },
   "dependencies": {
     "@cooperationai/core": "workspace:*"
-  },
-  "devDependencies": {
-    "@cooperationai/mcp": "workspace:*",
-    "@modelcontextprotocol/sdk": "^1.32.2"
   }
 }

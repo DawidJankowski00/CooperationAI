@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type {
   AgentTaskApprovalSettings,
@@ -27,12 +27,18 @@ export function InboxPanel({ projectId, revision, onChanged }: InboxPanelProps) 
   const api = useApi();
   const [own, setOwn] = useState(0);
   const loaded = useLoad(`inbox:${projectId}:${revision}:${own}`, () => api.getInbox(projectId));
+  const [snapshot, setSnapshot] = useState<{ projectId: string; data: InboxSnapshot } | null>(null);
+  useEffect(() => {
+    if (loaded.state === 'ready' && loaded.data) {
+      setSnapshot({ projectId, data: loaded.data });
+    }
+  }, [loaded, projectId]);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (loaded.state !== 'ready' || !loaded.data) return null;
-  const inbox: InboxSnapshot = loaded.data;
+  const inbox = snapshot?.projectId === projectId ? snapshot.data : null;
+  if (!inbox) return null;
 
   const run = async (action: InboxAction, ids: string[], done: MessageKey) => {
     setBusy(true);

@@ -177,13 +177,15 @@ test.describe('Task page (live server)', () => {
       expect(readFileSync(taskFile, 'utf8')).toContain('reviewer_family: gemini');
     } finally {
       await server.close();
-      rmSync(tempRoot, { recursive: true, force: true });
+      rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   });
 
   test('blocks merge with check output when a check fails, then merges with one click when checks pass (CA-20 DoD)', async ({
     page,
   }) => {
+    // Two real git merges with checks: under parallel workers on Windows this can pass 30 s.
+    test.slow();
     const tempRoot = mkdtempSync(join(tmpdir(), 'coop-merge-e2e-'));
     const projectDir = join(tempRoot, 'demo-repo');
     const wtDir = join(tempRoot, 'wt-CA-02');
@@ -310,7 +312,7 @@ test.describe('Task page (live server)', () => {
       expect(readFileSync(taskFile, 'utf8')).toContain(`merged: ${sha}`);
     } finally {
       await server.close();
-      rmSync(tempRoot, { recursive: true, force: true });
+      rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
   });
 });
