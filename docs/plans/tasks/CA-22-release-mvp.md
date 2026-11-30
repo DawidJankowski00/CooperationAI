@@ -18,7 +18,7 @@ estimate: 1d
 branch: feat/release-mvp
 worktree: C:\dev\CooperationAI-wt\CA-22
 round: 1
-merged:
+merged: 56220b3
 issue:
 blocked_reason:
 ---
