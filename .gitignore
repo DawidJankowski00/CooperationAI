@@ -6,3 +6,8 @@ coverage/
 .env
 .env.*
 .claude/settings.local.json
+
+# CooperationAI tracks its own plan (CA-21): only the config is versioned; progress pages,
+# the event log, presence, seen tasks and rejected proposals are local.
+.coop/*
+!.coop/config.json
