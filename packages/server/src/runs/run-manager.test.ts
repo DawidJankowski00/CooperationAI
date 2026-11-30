@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parseProjectConfig } from '@cooperationai/core';
 import type { ServerProject } from '../project-store.js';
 import { LiveEventHub } from '../watcher.js';
-import { isPidAlive } from './process-tree.js';
+import { isPidAlive, killProcessTree } from './process-tree.js';
 import { RunManager, updateRunsConfig } from './run-manager.js';
 
 const tempDirs: string[] = [];
@@ -145,30 +145,37 @@ describe('RunManager (CA-30)', () => {
     });
 
     const project = makeFakeProject(root);
-    const record = await runs.startRun(
-      project,
-      { id: 'CA-02', title: 'Tree test', author: null, author_family: null, worktree: null },
-      { taskId: 'CA-02', agentId: 'gemini-cli', role: 'author', prompt: 'Sleep' },
-    );
+    let childPid = -1;
+    try {
+      const record = await runs.startRun(
+        project,
+        { id: 'CA-02', title: 'Tree test', author: null, author_family: null, worktree: null },
+        { taskId: 'CA-02', agentId: 'gemini-cli', role: 'author', prompt: 'Sleep' },
+      );
 
-    await waitFor(
-      () => existsSync(childPidFile) && readFileSync(childPidFile, 'utf8').trim() !== '',
-    );
-    const childPid = Number.parseInt(readFileSync(childPidFile, 'utf8').trim(), 10);
-    expect(Number.isInteger(childPid) && childPid > 0).toBe(true);
-    expect(record.pid).not.toBeNull();
-    expect(isPidAlive(record.pid ?? -1)).toBe(true);
-    expect(isPidAlive(childPid)).toBe(true);
+      await waitFor(
+        () => existsSync(childPidFile) && readFileSync(childPidFile, 'utf8').trim() !== '',
+      );
+      childPid = Number.parseInt(readFileSync(childPidFile, 'utf8').trim(), 10);
+      expect(Number.isInteger(childPid) && childPid > 0).toBe(true);
+      expect(record.pid).not.toBeNull();
+      expect(isPidAlive(record.pid ?? -1)).toBe(true);
+      expect(isPidAlive(childPid)).toBe(true);
 
-    const stopped = await runs.stopRun(project, record.id);
-    expect(stopped.status).toBe('stopped');
+      const stopped = await runs.stopRun(project, record.id);
+      expect(stopped.status).toBe('stopped');
 
-    // Wait briefly for OS process table cleanup after termination.
-    await waitFor(() => !isPidAlive(childPid) && !isPidAlive(record.pid ?? -1), 5000);
-    expect(isPidAlive(record.pid ?? -1)).toBe(false);
-    expect(isPidAlive(childPid)).toBe(false);
-
-    hub.close();
+      // Wait briefly for OS process table cleanup after termination.
+      await waitFor(() => !isPidAlive(childPid) && !isPidAlive(record.pid ?? -1), 2500);
+      expect(isPidAlive(record.pid ?? -1)).toBe(false);
+      expect(isPidAlive(childPid)).toBe(false);
+    } finally {
+      await runs.stopAll();
+      if (childPid > 0 && isPidAlive(childPid)) {
+        await killProcessTree(childPid);
+      }
+      hub.close();
+    }
   });
 
   it('enforces parallel run limit, one active run per task, and cross-family reviewer rule', async () => {
@@ -204,43 +211,47 @@ describe('RunManager (CA-30)', () => {
       worktree: null,
     };
 
-    // Cross-family reviewer rule refused before spawning.
-    await expect(
-      runs.startRun(project, task1, {
+    try {
+      // Cross-family reviewer rule refused before spawning.
+      await expect(
+        runs.startRun(project, task1, {
+          taskId: 'CA-01',
+          agentId: 'claude-code',
+          family: 'claude',
+          role: 'reviewer',
+        }),
+      ).rejects.toMatchObject({ statusCode: 409 });
+
+      // Start first run.
+      const r1 = await runs.startRun(project, task1, {
         taskId: 'CA-01',
         agentId: 'claude-code',
-        family: 'claude',
-        role: 'reviewer',
-      }),
-    ).rejects.toMatchObject({ statusCode: 409 });
-
-    // Start first run.
-    const r1 = await runs.startRun(project, task1, {
-      taskId: 'CA-01',
-      agentId: 'claude-code',
-      role: 'author',
-    });
-
-    // Duplicate run on same task -> 409.
-    await expect(
-      runs.startRun(project, task1, {
-        taskId: 'CA-01',
-        agentId: 'codex',
         role: 'author',
-      }),
-    ).rejects.toMatchObject({ statusCode: 409 });
+      });
 
-    // Second concurrent run when maxParallel is 1 -> 409.
-    await expect(
-      runs.startRun(project, task2, {
-        taskId: 'CA-02',
-        agentId: 'codex',
-        role: 'author',
-      }),
-    ).rejects.toMatchObject({ statusCode: 409 });
+      // Duplicate run on same task -> 409.
+      await expect(
+        runs.startRun(project, task1, {
+          taskId: 'CA-01',
+          agentId: 'codex',
+          role: 'author',
+        }),
+      ).rejects.toMatchObject({ statusCode: 409 });
 
-    await runs.stopAll();
-    expect(runs.readRunLog(project, r1.id).status).toBe('stopped');
-    hub.close();
+      // Second concurrent run when maxParallel is 1 -> 409.
+      await expect(
+        runs.startRun(project, task2, {
+          taskId: 'CA-02',
+          agentId: 'codex',
+          role: 'author',
+        }),
+      ).rejects.toMatchObject({ statusCode: 409 });
+
+      await runs.stopAll();
+      expect(runs.readRunLog(project, r1.id).status).toBe('stopped');
+    } finally {
+      await runs.stopAll();
+      hub.close();
+    }
   });
 });
