@@ -5,7 +5,7 @@ area: CLI and connect
 kind: task
 parent:
 origin: agent:claude-code
-status: blocked
+status: done
 assignee:
 author: antigravity
 author_family: gemini
@@ -17,10 +17,10 @@ files: [packages/adapters/src/write.ts, packages/cli/src/connect/**, packages/cl
 estimate: 1d
 branch: fix/versioned-agent-configs
 worktree: C:\dev\CooperationAI-wt\CA-34
-round: 1
+round: 2
 merged:
 issue:
-blocked_reason: review round 2 — the Antigravity rules-copy guard is still not proven by a test that would fail without it (see round 2)
+blocked_reason:
 ---
 
 # CA-34 — Versioned agent configs stay clean (connect, worktree, merge)
@@ -150,3 +150,24 @@ Verdict: **blocked** (one repair round only, README → Reviewing 4). Checked th
 3. Shared `isGitTracked` with a comment → **done**.
 
 To unblock (owner's decision): one more repair round with the test's tracked copy being `renderRulesCopy('<some other path>')` (or any text containing the marker), so that my sabotage above fails. The rest of the task is fine: worktree + connect tests 38/38 alone.
+
+### Owner-unblocked repair (`fix/versioned-agent-configs`, commit `1040722`)
+
+Unblocked by owner in chat (`odblokować CA-34 i od razu poprawić ten test`).
+- Updated `leaves a git-tracked Antigravity rules copy untouched and reports it (CA-34)` in `packages/cli/src/worktree/worktree.test.ts` to commit `renderRulesCopy('.coop/AGENTS.md')` and assert `expect(isOurRulesCopy(trackedCopy)).toBe(true)`.
+- **Sabotage proof (reviewer's exact write-bypass sabotage, post-commit `1040722`):** replaced `} else {` with `}\n    {` in `packages/cli/src/worktree/worktree.ts` (preserving the report line while bypassing the write guard) and ran `vitest run packages/cli/src/worktree/worktree.test.ts -t "leaves a git-tracked Antigravity rules copy"`:
+  ```
+  FAIL  packages/cli/src/worktree/worktree.test.ts > coop worktree > leaves a git-tracked Antigravity rules copy untouched and reports it (CA-34)
+  AssertionError: expected 'M .agents/rules/coop.md' to be '' // Object.is equality
+  ```
+  Restored with `git checkout -- packages/cli/src/worktree/worktree.ts`, `git status --short` clean.
+- **Checks:** full `pnpm check` (`E2E_PORT=4334`) exited 0 (`lint`, `format:check`, `typecheck`, `vitest` 40/40 files / 967 tests, `build`, Playwright E2E 35/35 in 23.2 s).
+
+## Review round 3 (claude-code, claude)
+
+Verdict: **done**. An extra round the owner allowed; it checks `1040722`.
+
+- The test now commits `renderRulesCopy('.coop/AGENTS.md')` and asserts `isOurRulesCopy(...)`, i.e. a copy CooperationAI wrote, the case that matters.
+- My round-2 sabotage repeated (report line kept, write not guarded: `} else {` → `}\n    {` in `worktree.ts`) → `leaves a git-tracked Antigravity rules copy untouched and reports it (CA-34)` now **fails** with `expected 'M .agents/rules/coop.md' to be ''`; restored, `cmp` identical, worktree clean.
+
+**Checks:** trial merge of `fix/versioned-agent-configs` with current `main` (`c31588a`, no conflicts) in a temporary worktree: lint, format, typecheck ✔; vitest 45 files / 1035 tests ✔; build ✔. Playwright: `issues.spec.ts:50` (live gh import, unrelated) failed once, then the whole suite passed 39/39 three times in a row, a known flaky test.
