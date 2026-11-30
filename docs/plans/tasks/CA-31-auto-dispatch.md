@@ -5,18 +5,18 @@ area: Phase 2 — automation
 kind: task
 parent:
 origin: owner
-status: todo
+status: in_progress
 assignee:
-author:
-author_family:
+author: claude-code
+author_family: claude
 reviewer:
 reviewer_family:
 depends_on: [CA-30]
 blocked_by: []
 files: [packages/server/src/dispatch/**]
 estimate: 1.5d
-branch:
-worktree:
+branch: feat/auto-dispatch
+worktree: C:\dev\CooperationAI-wt\CA-31
 round: 0
 merged:
 issue:
