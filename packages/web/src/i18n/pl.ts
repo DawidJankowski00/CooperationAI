@@ -324,6 +324,19 @@ export const pl: Messages = {
   'runs.permissionFlags': 'Flagi uprawnień per agent (opcjonalne, domyślnie brak)',
   'runs.permissionFlagsHint':
     'Flagi rozdzielone spacją; zostaw puste, aby nie przekazywać żadnych.',
+  'autoDispatch.title': 'Automatyczne przydzielanie',
+  'autoDispatch.intro':
+    'Uruchamia gotowe zadania według kroków (nigdy dwóch o wspólnych plikach), daje każde review agentowi innej rodziny, a każdą poprawkę autorowi. Jedno zadanie na agenta, w limicie równoległych uruchomień. Nigdy nie scala.',
+  'autoDispatch.on': 'Włączone: szuka pracy co kilka sekund.',
+  'autoDispatch.off': 'Wyłączone.',
+  'autoDispatch.agents': 'Agenci, których może uruchamiać',
+  'autoDispatch.agentSkipped': 'nie będzie uruchamiany: {reason}',
+  'autoDispatch.turnOn': 'Włącz',
+  'autoDispatch.pause': 'Wstrzymaj',
+  'autoDispatch.pickAgents': 'Wybierz co najmniej jednego agenta, żeby włączyć.',
+  'autoDispatch.started': 'Uruchomione w ostatniej rundzie',
+  'autoDispatch.startedItem': '{taskId}: {agent} ({role})',
+  'autoDispatch.waiting': 'Czeka',
   'runs.saveSettings': 'Zapisz ustawienia CLI',
   'runs.settingsSaved': 'Zapisano ustawienia uruchomień CLI.',
 

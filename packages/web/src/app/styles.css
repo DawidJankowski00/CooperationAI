@@ -898,3 +898,22 @@ code {
 .skill-update {
   margin-top: 12px;
 }
+
+/* Auto-dispatch (CA-31) */
+.auto-dispatch {
+  margin-top: 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 14px;
+  background: var(--surface);
+}
+
+.auto-dispatch .check {
+  display: block;
+  padding: 2px 0;
+}
+
+.auto-dispatch-tick ul {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+}

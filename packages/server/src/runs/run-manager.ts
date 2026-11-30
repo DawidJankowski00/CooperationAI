@@ -441,6 +441,8 @@ export async function updateRunsConfig(
   change: {
     maxParallel?: number;
     permissionFlags?: Record<string, string[]>;
+    /** Auto-dispatch on/off (pause / resume) and its agents (CA-31). */
+    auto?: { enabled?: boolean; agents?: string[] };
   },
 ): Promise<ProjectConfig['runs']> {
   const path = projectConfigPath(projectRoot);
@@ -468,6 +470,20 @@ export async function updateRunsConfig(
         if (list.length > 0) cleaned[k] = list;
       }
       nextRuns['permissionFlags'] = cleaned;
+    }
+    if (change.auto !== undefined) {
+      const currentAuto =
+        typeof nextRuns['auto'] === 'object' && nextRuns['auto'] !== null
+          ? (nextRuns['auto'] as Record<string, unknown>)
+          : {};
+      const nextAuto: Record<string, unknown> = { ...currentAuto };
+      if (change.auto.enabled !== undefined) nextAuto['enabled'] = change.auto.enabled;
+      if (change.auto.agents !== undefined) {
+        nextAuto['agents'] = [...new Set(change.auto.agents.map((a) => a.trim().toLowerCase()))]
+          .filter(Boolean)
+          .sort();
+      }
+      nextRuns['auto'] = nextAuto;
     }
     raw['runs'] = nextRuns;
     const text = `${JSON.stringify(raw, null, 2)}\n`;

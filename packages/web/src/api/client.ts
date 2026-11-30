@@ -29,6 +29,7 @@ import {
   type ProjectSummary,
   type RunLogResponse,
   type RunRecord,
+  type AutoDispatchStatus,
   type RunsConfig,
   type RunsSnapshot,
   type TaskDetailSnapshot,
@@ -323,6 +324,20 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         fetcher,
       );
       return result.runs;
+    },
+    getAutoDispatch(projectId) {
+      return getJson<AutoDispatchStatus>(
+        `/projects/${encodeURIComponent(projectId)}/auto-dispatch`,
+        fetcher,
+      );
+    },
+    setAutoDispatch(projectId, change) {
+      return mutateJson<AutoDispatchStatus>(
+        'PUT',
+        `/projects/${encodeURIComponent(projectId)}/settings/auto-dispatch`,
+        change,
+        fetcher,
+      );
     },
     getSkills(projectId) {
       return getJson<SkillsSnapshot>(`/projects/${encodeURIComponent(projectId)}/skills`, fetcher);
