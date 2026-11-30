@@ -2,7 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { basename, join, relative, resolve } from 'node:path';
-import { detectAdapters, writeAgentConfigs } from '@cooperationai/adapters';
+import {
+  detectAdapters,
+  formatSkillsReport,
+  installOwnSkills,
+  writeAgentConfigs,
+  type SkillsReport,
+} from '@cooperationai/adapters';
 import {
   ensureGitExcludes,
   writeRootFiles,
@@ -27,6 +33,8 @@ export interface ConnectOptions {
   prefix?: string;
   /** Also add Claude Code's optional `SessionStart` hook (off by default). */
   hook?: boolean;
+  /** Optional override for the skill source folder (used in tests). */
+  skillsSourceDir?: string;
   env: NodeJS.ProcessEnv;
 }
 
@@ -36,6 +44,7 @@ export interface ConnectReport {
   created: string[];
   changed: string[];
   skipped: { path: string; reason: string }[];
+  skills: Pick<SkillsReport, 'created' | 'changed' | 'skipped'>;
   stack: string[];
   agents: string[];
   registry: { id: string; added: boolean };
@@ -203,6 +212,7 @@ export async function connectProject(options: ConnectOptions): Promise<ConnectRe
     created: [],
     changed: [],
     skipped: [],
+    skills: { created: [], changed: [], skipped: [] },
     stack: [],
     agents: [],
     registry: { id: '', added: false },
@@ -343,13 +353,13 @@ export async function connectProject(options: ConnectOptions): Promise<ConnectRe
   );
   if (excludedStubs.length) report.changed.push(`.git/info/exclude (${excludedStubs.join(', ')})`);
 
-  // Agent configs (MCP entries, Antigravity rules copy, optional Claude Code SessionStart hook).
+  // Agent configs (MCP entries, Antigravity rules copy, optional Claude Code SessionStart hook)
+  // and CooperationAI's own skills (main plan §9.1 step 6, §10.1).
   if (detectedAdapters.length > 0) {
-    const agentConfigs = await writeAgentConfigs(
-      root,
-      detectedAdapters.map((d) => d.adapter),
-      { sessionHook: options.hook === true },
-    );
+    const adapters = detectedAdapters.map((d) => d.adapter);
+    const agentConfigs = await writeAgentConfigs(root, adapters, {
+      sessionHook: options.hook === true,
+    });
     merge(agentConfigs);
     const excludedConfigs = await ensureGitExcludes(
       root,
@@ -358,12 +368,27 @@ export async function connectProject(options: ConnectOptions): Promise<ConnectRe
     if (excludedConfigs.length) {
       report.changed.push(`.git/info/exclude (${excludedConfigs.join(', ')})`);
     }
-  }
 
-  report.skipped.push({
-    path: 'skills',
-    reason: 'written by a later version of coop connect (skills)',
-  });
+    const skillsReport = await installOwnSkills(
+      root,
+      adapters,
+      options.skillsSourceDir ? { sourceDir: options.skillsSourceDir } : {},
+    );
+    report.skills = {
+      created: skillsReport.created,
+      changed: skillsReport.changed,
+      skipped: skillsReport.skipped,
+    };
+    const excludedSkills = await ensureGitExcludes(root, skillsReport.excludes);
+    if (excludedSkills.length) {
+      report.changed.push(`.git/info/exclude (${excludedSkills.join(', ')})`);
+    }
+  } else {
+    report.skipped.push({
+      path: 'skills',
+      reason: 'no agent tools detected',
+    });
+  }
 
   // Machine registry (outside the project).
   const registryOptions: RegistryOptions = { env: options.env };
@@ -388,6 +413,12 @@ export function formatReport(report: ConnectReport): string {
     'Kept as it is',
     report.skipped.map((s) => `${s.path} — ${s.reason}`),
   );
+  const formattedSkills = formatSkillsReport({ ...report.skills, excludes: [] });
+  if (formattedSkills) {
+    lines.push('Skills:', ...formattedSkills.split('\n').map((l) => `  ${l}`), '');
+  } else {
+    lines.push('Skills: none installed (no agent tools detected)', '');
+  }
   lines.push(`Stack: ${report.stack.join(', ') || 'nothing detected'}`);
   lines.push(`Agent tools on this computer: ${report.agents.join(', ') || 'none found on PATH'}`);
   lines.push(

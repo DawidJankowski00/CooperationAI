@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -13,10 +14,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ownSkillsDir, PROJECT_SKILLS } from '@cooperationai/adapters';
 import { detectAgentTools, detectStack, getConfigDir, readRegistry } from '@cooperationai/core';
 import type { Io } from '../io.js';
 import { run } from '../run.js';
-import { prefixFor, readmeDescription } from './connect.js';
+import { connectProject, formatReport, prefixFor, readmeDescription } from './connect.js';
 
 let base: string;
 let env: NodeJS.ProcessEnv;
@@ -459,5 +461,128 @@ describe('agent configs, --hook, and coop doctor', () => {
     expect(docText.code).toBe(0);
     expect(docText.out).toContain('✔ rules file');
     expect(docText.out).toContain('✔ MCP server');
+  });
+});
+
+describe('own skills installation in coop connect (CA-27)', () => {
+  it('installs skills for detected tools, excludes them locally, and reports up to date on a second run (DoD)', async () => {
+    const dir = repo('with-skills');
+    const fakeHome = env['HOME'] as string;
+    mkdirSync(join(fakeHome, '.claude'), { recursive: true });
+    mkdirSync(join(fakeHome, '.codex'), { recursive: true });
+    commitAll(dir);
+
+    const first = await coop(dir, 'connect', '--json');
+    expect(first.code).toBe(0);
+    const firstJson = first.json() as {
+      skills: {
+        created: string[];
+        changed: { path: string; diff: string[] }[];
+        skipped: { path: string; reason: string }[];
+      };
+    };
+    const expectedPaths = PROJECT_SKILLS.flatMap((n) => [
+      `.claude/skills/${n}`,
+      `.agents/skills/${n}`,
+    ]);
+    expect(firstJson.skills.created).toEqual(expectedPaths);
+    expect(firstJson.skills.changed).toEqual([]);
+    expect(existsSync(join(dir, '.coop', 'skills.lock.json'))).toBe(true);
+
+    const exclude = readFileSync(join(dir, '.git', 'info', 'exclude'), 'utf8');
+    for (const p of expectedPaths) {
+      expect(exclude).toContain(`/${p}/`);
+      expect(existsSync(join(dir, p, 'SKILL.md'))).toBe(true);
+    }
+
+    const beforeSecond = tree(dir);
+    const second = await coop(dir, 'connect', '--json');
+    expect(second.code).toBe(0);
+    const secondJson = second.json() as {
+      skills: {
+        created: string[];
+        changed: { path: string; diff: string[] }[];
+        skipped: { path: string; reason: string }[];
+      };
+    };
+    expect(secondJson.skills.created).toEqual([]);
+    expect(secondJson.skills.changed).toEqual([]);
+    expect(secondJson.skills.skipped).toEqual(
+      expectedPaths.map((p) => ({ path: p, reason: 'up to date' })),
+    );
+    expect(tree(dir)).toEqual(beforeSecond);
+  });
+
+  it('keeps a hand-edited .claude/skills/coop-plan/SKILL.md byte for byte and reports it as kept (DoD)', async () => {
+    const dir = repo('hand-edited-skill');
+    const fakeHome = env['HOME'] as string;
+    mkdirSync(join(fakeHome, '.claude'), { recursive: true });
+    commitAll(dir);
+
+    expect((await coop(dir, 'connect')).code).toBe(0);
+    const skillPath = join(dir, '.claude', 'skills', 'coop-plan', 'SKILL.md');
+    const edited = `${readFileSync(skillPath, 'utf8')}\n<!-- owner custom note -->\n`;
+    writeFileSync(skillPath, edited, 'utf8');
+
+    const againJson = await coop(dir, 'connect', '--json');
+    expect(againJson.code).toBe(0);
+    const report = againJson.json() as {
+      skills: { skipped: { path: string; reason: string }[] };
+    };
+    expect(readFileSync(skillPath, 'utf8')).toBe(edited);
+    expect(report.skills.skipped).toContainEqual({
+      path: '.claude/skills/coop-plan',
+      reason: 'changed by hand since it was installed — kept; reinstall by removing the folder',
+    });
+
+    const againText = await coop(dir, 'connect');
+    expect(againText.code).toBe(0);
+    expect(againText.out).toContain('Skills:');
+    expect(againText.out).toContain('= .claude/skills/coop-plan (changed by hand');
+  });
+
+  it('shows indented per-file diff in report when an untouched skill updates on reconnect', async () => {
+    const dir = repo('updated-skill');
+    const fakeHome = env['HOME'] as string;
+    mkdirSync(join(fakeHome, '.claude'), { recursive: true });
+    commitAll(dir);
+
+    const src = join(base, 'skill-src');
+    cpSync(ownSkillsDir(), src, { recursive: true });
+
+    await connectProject({ cwd: dir, env, skillsSourceDir: src });
+    const planFile = join(src, 'coop-plan', 'SKILL.md');
+    writeFileSync(
+      planFile,
+      readFileSync(planFile, 'utf8').replace(
+        'Prefer several independent',
+        'Always prefer several independent',
+      ),
+      'utf8',
+    );
+
+    const report = await connectProject({ cwd: dir, env, skillsSourceDir: src });
+    expect(report.skills.changed.map((c) => c.path)).toEqual(['.claude/skills/coop-plan']);
+    const text = formatReport(report);
+    expect(text).toContain('Skills:');
+    expect(text).toContain('  ~ .claude/skills/coop-plan');
+    expect(text).toContain('- - **Prefer several independent');
+    expect(text).toContain('+ - **Always prefer several independent');
+  });
+
+  it('installs no skills and says so when no agent tool is detected', async () => {
+    const dir = repo('no-tools');
+    commitAll(dir);
+
+    const res = await coop(dir, 'connect');
+    expect(res.code).toBe(0);
+    expect(existsSync(join(dir, '.coop', 'skills.lock.json'))).toBe(false);
+    expect(res.out).toContain('Skills: none installed (no agent tools detected)');
+
+    const resJson = await coop(dir, 'connect', '--json');
+    expect(resJson.code).toBe(0);
+    expect(resJson.json()).toMatchObject({
+      skills: { created: [], changed: [], skipped: [] },
+    });
   });
 });
