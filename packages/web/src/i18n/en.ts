@@ -233,6 +233,9 @@ export const en = {
   'dispatch.fileOverlap': 'File overlap warning with: {tasks}.',
   'dispatch.copyPrompt': 'Copy prompt',
   'dispatch.promptCopied': 'Prompt copied to clipboard.',
+  'dispatch.openInApp': 'Open in app',
+  'dispatch.openInAppLabel': 'Open {id} in {app}',
+  'dispatch.openInAppTooLong': 'Prompt is too long for an app link — use Copy prompt.',
 
   // Issues page (CA-18)
   'issues.title': 'Issues · {name}',
