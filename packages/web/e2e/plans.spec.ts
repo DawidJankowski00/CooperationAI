@@ -25,7 +25,12 @@ test.describe('Dispatch: tasks from agents and planning (example data)', () => {
   test('lists proposals and new tasks, accepts one, marks the rest seen, saves the setting', async ({
     page,
   }) => {
-    await page.goto(DISPATCH);
+    // Progress lists the agent's new task under "your move" until the owner has seen it.
+    await page.goto('/p/cooperationai/progress');
+    const move = page.getByRole('region', { name: 'Your move' });
+    await expect(move.getByText(/New from agent CA-04/)).toBeVisible();
+    await page.getByRole('link', { name: 'Dispatch' }).click();
+
     const inbox = page.getByRole('region', { name: 'From agents' });
     await expect(
       inbox.getByRole('heading', { name: 'Proposed, waiting for you (1)' }),
@@ -49,6 +54,11 @@ test.describe('Dispatch: tasks from agents and planning (example data)', () => {
     await setting.check();
     await expect(inbox.getByRole('status')).toHaveText('Setting saved.');
     await expect(setting).toBeChecked();
+
+    // Seen: it leaves "your move" on Progress (same page session, so the example data keeps it).
+    await page.getByRole('link', { name: 'Progress' }).click();
+    await expect(page.getByRole('region', { name: 'Your move' })).toBeVisible();
+    await expect(page.getByText(/New from agent CA-04/)).toHaveCount(0);
   });
 
   test('gives a planning prompt with the goal, for a feature or the whole project, in Polish too', async ({
