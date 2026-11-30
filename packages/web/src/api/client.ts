@@ -88,7 +88,12 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
       const [about, board, progress, agentsRes, tasksRes] = await Promise.all([
         getJson<ProjectAbout>(`/projects/${encoded}/about`, fetcher),
         getJson<ProjectBoard>(`/projects/${encoded}/board`, fetcher),
-        getJson<Progress & { notes?: string }>(`/projects/${encoded}/progress`, fetcher),
+        getJson<
+          Progress & {
+            notes?: string;
+            issueFailures?: ProgressSnapshot['issueFailures'];
+          }
+        >(`/projects/${encoded}/progress`, fetcher),
         getJson<{ agents: AgentCard[] }>(`/projects/${encoded}/agents`, fetcher),
         getJson<{ tasks: Task[] }>(`/projects/${encoded}/tasks`, fetcher),
       ]);
@@ -108,6 +113,7 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         progress,
         agents: agentsRes.agents,
         notes: progress.notes ?? '',
+        issueFailures: progress.issueFailures ?? [],
       };
     },
     async getGraph(projectId): Promise<GraphData | null> {

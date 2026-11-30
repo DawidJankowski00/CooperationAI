@@ -32,6 +32,9 @@ test.describe('Progress view (mock data)', () => {
     await expect(page.getByText('Blocked CA-07: Owner needs to pick storage format')).toBeVisible();
     await expect(page.getByText(/Proposal CA-06/)).toBeVisible();
     await expect(page.getByText(/New from agent CA-04/)).toBeVisible();
+    await expect(
+      page.getByText(/Issue #17 of CA-01 is merged but not closed on GitHub: gh: HTTP 502/),
+    ).toBeVisible();
     await expect(page.getByText(/Invalid file CA-99-broken\.md:3/)).toBeVisible();
 
     await expect(page.getByRole('heading', { level: 2, name: 'Queue' })).toBeVisible();

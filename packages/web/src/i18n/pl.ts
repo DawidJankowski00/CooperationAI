@@ -125,6 +125,8 @@ export const pl: Messages = {
   'progress.moveNewFromAgent': 'Nowe od agenta {id} ({origin}) — {title}',
   'progress.moveInvalidFile': 'Błędny plik {file}:{line} — {reason}',
   'progress.moveGraphProblem': 'Problem w planie: {message}',
+  'progress.moveIssueNotClosed':
+    'Zgłoszenie #{issue} zadania {id} jest scalone, ale niezamknięte na GitHubie: {reason} (kolejna próba przy następnym scaleniu lub starcie serwera)',
   'progress.queue': 'Kolejka',
   'progress.queueEmpty': 'Brak pozostałych zadań w kolejce.',
   'progress.step': 'Krok {step}',

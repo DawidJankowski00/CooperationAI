@@ -56,6 +56,9 @@ const MOCK_PROGRESS: Record<string, ProgressSnapshot> = {
   cooperationai: {
     projectName: 'CooperationAI',
     notes: '- 2026-11-29: Default local port 4747 agreed.',
+    issueFailures: [
+      { issue: 17, taskId: 'CA-01', reason: 'gh: HTTP 502', at: '2026-11-29T10:00:00Z' },
+    ],
     agents: [
       {
         agentId: 'claude-code',
