@@ -1,18 +1,34 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-/** Every file of a skill folder, by path relative to it (forward slashes), sorted. */
-export function readSkillFiles(dir: string): Map<string, string> {
+/**
+ * Every regular file of a skill folder, by path relative to it (forward slashes), sorted.
+ * Uses `lstatSync` and never follows symbolic links (or non-regular entries); any skipped
+ * symlink paths are appended to `skippedLinks` when provided.
+ */
+export function readSkillFiles(dir: string, skippedLinks?: string[]): Map<string, string> {
   const files = new Map<string, string>();
   const walk = (folder: string) => {
     for (const name of readdirSync(folder).sort()) {
       const path = join(folder, name);
-      if (statSync(path).isDirectory()) walk(path);
-      else files.set(relative(dir, path).replaceAll('\\', '/'), readFileSync(path, 'utf8'));
+      let st;
+      try {
+        st = lstatSync(path);
+      } catch {
+        continue;
+      }
+      if (st.isSymbolicLink()) {
+        skippedLinks?.push(relative(dir, path).replaceAll('\\', '/'));
+        continue;
+      }
+      if (st.isDirectory()) walk(path);
+      else if (st.isFile())
+        files.set(relative(dir, path).replaceAll('\\', '/'), readFileSync(path, 'utf8'));
     }
   };
   walk(dir);
+  skippedLinks?.sort((a, b) => a.localeCompare(b));
   return new Map([...files].sort(([a], [b]) => a.localeCompare(b)));
 }
 

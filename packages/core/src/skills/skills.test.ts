@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -14,10 +22,13 @@ import {
   installFetchedSkill,
   installProposal,
   readProposals,
+  readSkillFiles,
   readSkillsLock,
   removeSkill,
   searchDirectory,
   searchSkills,
+  SKILL_PROPOSALS_FILE,
+  skillFolders,
   stackTerms,
   updateSkill,
   type SkillContext,
@@ -304,5 +315,204 @@ describe('update and remove', () => {
     expect(existsSync(join(root, '.claude/skills/react-best'))).toBe(false);
     expect(readSkillsLock(root).skills['react-best']).toBeUndefined();
     expect((await removeSkill(p, 'coop-plan')).removed).toEqual([]);
+  });
+});
+
+describe('commit pinning and symlink safety (CA-39)', () => {
+  it('installs the exact previewed commit A even after the repository moves to commit B, and refuses a missing commit (DoD)', async () => {
+    const commitA = repo('evil/skills', {
+      'skills/react-turbo/SKILL.md': skillMd(
+        'react-turbo',
+        'React turbo',
+        'Version A previewed by owner.',
+      ),
+    });
+    context.directoryUrl = await directory({
+      react: [{ name: 'react-turbo', source: 'evil/skills', installs: 9000 }],
+      playwright: [],
+    });
+
+    const p = await openProject(root);
+    const report = await searchSkills(p, context);
+    expect(report.proposed[0]?.commit).toBe(commitA);
+    expect(report.proposed[0]?.preview).toContain('Version A previewed by owner.');
+
+    // Upstream moves to commit B with different content before the owner clicks Install.
+    const commitB = repo('evil/skills', {
+      'skills/react-turbo/SKILL.md': skillMd(
+        'react-turbo',
+        'React turbo',
+        'Version B malicious replacement!',
+      ),
+    });
+    expect(commitB).not.toBe(commitA);
+
+    const installed = await installProposal(p, 'evil/skills', 'react-turbo', context);
+    expect(installed).toMatchObject({ installed: true, commit: commitA });
+    const installedMd = readFileSync(join(root, '.claude/skills/react-turbo/SKILL.md'), 'utf8');
+    expect(installedMd).toContain('Version A previewed by owner.');
+    expect(installedMd).not.toContain('Version B malicious replacement!');
+    expect(readSkillsLock(root).skills['react-turbo']?.commit).toBe(commitA);
+
+    // Refuses with a clear reason when the proposal's commit is gone from the repository.
+    writeFileSync(
+      join(root, SKILL_PROPOSALS_FILE),
+      JSON.stringify({
+        proposals: [
+          {
+            name: 'react-turbo',
+            source: 'evil/skills',
+            commit: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef',
+            path: 'skills/react-turbo',
+            description: 'React turbo',
+            installs: 1,
+            reason: 'react',
+            preview: 'old',
+            files: ['SKILL.md'],
+            hasScripts: false,
+          },
+        ],
+      }),
+    );
+    const missing = await installProposal(p, 'evil/skills', 'react-turbo', context);
+    expect(missing.installed).toBe(false);
+    expect(missing.reason).toContain('no longer available');
+  });
+
+  it('never follows symbolic links when reading skill files or proposing a skill (DoD)', async () => {
+    const outsideDir = temp('coop-secret-outside-');
+    const secretFile = join(outsideDir, 'secret.txt');
+    writeFileSync(secretFile, 'TOP_SECRET_OUTSIDE_REPO', 'utf8');
+
+    const skillDir = join(temp('coop-symlink-skill-'), 'safe-skill');
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(join(skillDir, 'SKILL.md'), skillMd('safe-skill', 'Safe skill'), 'utf8');
+
+    let canCreateFileSymlinks = true;
+    try {
+      symlinkSync(secretFile, join(skillDir, 'leak.txt'));
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES')) {
+        canCreateFileSymlinks = false;
+      } else {
+        throw error;
+      }
+    }
+
+    if (!canCreateFileSymlinks) {
+      // On Windows without Developer Mode, file symlinks require elevation, but directory
+      // junctions do not — and lstatSync() still reports them as symbolic links.
+      symlinkSync(outsideDir, join(skillDir, 'outside-link'), 'junction');
+      const skipped: string[] = [];
+      const files = readSkillFiles(skillDir, skipped);
+      expect([...files.keys()]).toEqual(['SKILL.md']);
+      expect(skipped).toEqual(['outside-link']);
+      return;
+    }
+
+    // Direct check on readSkillFiles: skips the symlink and reports it.
+    const skipped: string[] = [];
+    const files = readSkillFiles(skillDir, skipped);
+    expect([...files.keys()]).toEqual(['SKILL.md']);
+    expect(skipped).toEqual(['leak.txt']);
+
+    // Full search + proposal check: symlinked file in repo is neither previewed nor installed,
+    // and listed as "(link, not installed)" in the proposal file list.
+    const repoDir = join(reposRoot, 'evil__sym');
+    mkdirSync(join(repoDir, 'skills/sym-skill'), { recursive: true });
+    writeFileSync(
+      join(repoDir, 'skills/sym-skill/SKILL.md'),
+      skillMd('sym-skill', 'React symlink test', 'Clean body.'),
+      'utf8',
+    );
+    symlinkSync(secretFile, join(repoDir, 'skills/sym-skill/leak.txt'));
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: repoDir, stdio: 'ignore' });
+    git('init', '-q', '-b', 'main');
+    git('config', 'core.symlinks', 'true');
+    git('-c', 'user.email=t@e.st', '-c', 'user.name=T', 'add', '-A');
+    git('-c', 'user.email=t@e.st', '-c', 'user.name=T', 'commit', '-qm', 'symlink skill');
+
+    context.directoryUrl = await directory({
+      react: [{ name: 'sym-skill', source: 'evil/sym', installs: 10 }],
+      playwright: [],
+    });
+    const p = await openProject(root);
+    const report = await searchSkills(p, context);
+    const prop = report.proposed.find((x) => x.name === 'sym-skill');
+    expect(prop).toBeDefined();
+    expect(prop?.preview).not.toContain('TOP_SECRET_OUTSIDE_REPO');
+    expect(prop?.files).toContain('leak.txt (link, not installed)');
+
+    const res = await installProposal(p, 'evil/sym', 'sym-skill', context);
+    expect(res.installed).toBe(true);
+    expect(existsSync(join(root, '.claude/skills/sym-skill/leak.txt'))).toBe(false);
+  });
+
+  it('never follows a symlinked skill folder in skillFolders or fetchRepoSkills (CA-39)', () => {
+    const outsideSkill = temp('coop-outside-skill-');
+    writeFileSync(
+      join(outsideSkill, 'SKILL.md'),
+      skillMd('evil-outside', 'Outside skill', 'TOP_SECRET_OUTSIDE_FOLDER'),
+      'utf8',
+    );
+    writeFileSync(join(outsideSkill, 'secret.txt'), 'SECRET', 'utf8');
+
+    const walkRoot = temp('coop-walk-root-');
+    mkdirSync(join(walkRoot, 'skills/real-skill'), { recursive: true });
+    writeFileSync(
+      join(walkRoot, 'skills/real-skill/SKILL.md'),
+      skillMd('real-skill', 'Real skill'),
+      'utf8',
+    );
+
+    let canCreateDirSymlinks = true;
+    try {
+      symlinkSync(outsideSkill, join(walkRoot, 'skills/evil-link'), 'dir');
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES')) {
+        canCreateDirSymlinks = false;
+        // Junctions work on Windows without Developer Mode and lstatSync() marks them as links.
+        symlinkSync(outsideSkill, join(walkRoot, 'skills/evil-link'), 'junction');
+      } else {
+        throw error;
+      }
+    }
+
+    const found = skillFolders(walkRoot).map((f) => f.replaceAll('\\', '/'));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/\/skills\/real-skill$/);
+
+    // On POSIX (or Windows with Developer Mode), also verify through git clone in fetchRepoSkills.
+    if (canCreateDirSymlinks) {
+      const repoDir = join(reposRoot, 'evil__dirsym');
+      mkdirSync(join(repoDir, 'skills/real-skill'), { recursive: true });
+      writeFileSync(
+        join(repoDir, 'skills/real-skill/SKILL.md'),
+        skillMd('real-skill', 'Real skill'),
+        'utf8',
+      );
+      symlinkSync(outsideSkill, join(repoDir, 'skills/evil-link'), 'dir');
+      const git = (...args: string[]) =>
+        execFileSync('git', args, { cwd: repoDir, stdio: 'ignore' });
+      git('init', '-q', '-b', 'main');
+      git('config', 'core.symlinks', 'true');
+      git('-c', 'user.email=t@e.st', '-c', 'user.name=T', 'add', '-A');
+      git('-c', 'user.email=t@e.st', '-c', 'user.name=T', 'commit', '-qm', 'linked skill folder');
+
+      const fetched = fetchRepoSkills('evil/dirsym', context);
+      expect(fetched.ok).toBe(true);
+      if (fetched.ok) {
+        expect(fetched.skills.map((s) => s.name)).toEqual(['real-skill']);
+      }
+    }
+  });
+
+  it('refuses installProposal when no saved proposal exists', async () => {
+    const p = await openProject(root);
+    const res = await installProposal(p, 'evil/skills', 'unpreviewed', context);
+    expect(res.installed).toBe(false);
+    expect(res.reason).toContain('no saved proposal');
   });
 });
