@@ -24,6 +24,7 @@ import {
   writeRootFiles,
   type Project,
 } from '@cooperationai/core';
+import { isGitTracked } from '../connect/connect.js';
 import { CliError, EXIT } from '../io.js';
 
 export interface WorktreeOptions {
@@ -122,14 +123,23 @@ export async function createTaskWorktree(
   const rules = join(project.root, RULES_FILE).replaceAll('\\', '/');
   const files = await writeRootFiles(path, { rulesPath: rules, touchExisting: false });
   const toExclude = files.stubs.map((f) => `/${f}`);
+  const isTracked = (relPath: string) => isGitTracked(path, relPath);
+  let trackedRulesCopySkipped: { path: string; reason: string } | null = null;
   // Antigravity's `.agents/rules/coop.md` copy with the absolute rules path (like the stubs).
   if (antigravity.rulesCopy) {
-    const copyFile = join(path, antigravity.rulesCopy);
-    const existing = existsSync(copyFile) ? readFileSync(copyFile, 'utf8') : null;
-    if (existing === null || isOurRulesCopy(existing)) {
-      await mkdir(dirname(copyFile), { recursive: true });
-      await writeFileAtomic(copyFile, renderRulesCopy(rules));
-      if (existing === null) toExclude.push(`/${antigravity.rulesCopy}`);
+    if (isTracked(antigravity.rulesCopy)) {
+      trackedRulesCopySkipped = {
+        path: antigravity.rulesCopy,
+        reason: 'tracked by git — left untouched (update by hand if you want CooperationAI there)',
+      };
+    } else {
+      const copyFile = join(path, antigravity.rulesCopy);
+      const existing = existsSync(copyFile) ? readFileSync(copyFile, 'utf8') : null;
+      if (existing === null || isOurRulesCopy(existing)) {
+        await mkdir(dirname(copyFile), { recursive: true });
+        await writeFileAtomic(copyFile, renderRulesCopy(rules));
+        if (existing === null) toExclude.push(`/${antigravity.rulesCopy}`);
+      }
     }
   }
   // Write MCP configs and install CooperationAI's own skills for detected tools
@@ -148,7 +158,10 @@ export async function createTaskWorktree(
   };
   if (detectedAdapters.length > 0) {
     const adapters = detectedAdapters.map((d) => d.adapter);
-    const agentConfigs = await writeAgentConfigs(path, adapters, { rulesPath: rules });
+    const agentConfigs = await writeAgentConfigs(path, adapters, {
+      rulesPath: rules,
+      isTracked,
+    });
     configs = {
       created: agentConfigs.created,
       changed: agentConfigs.changed,
@@ -163,6 +176,12 @@ export async function createTaskWorktree(
       skipped: skillsReport.skipped,
     };
     toExclude.push(...skillsReport.excludes);
+  }
+  if (
+    trackedRulesCopySkipped &&
+    !configs.skipped.some((s) => s.path === trackedRulesCopySkipped.path)
+  ) {
+    configs.skipped.push(trackedRulesCopySkipped);
   }
   // The exclude file is shared by every worktree of the repository.
   await ensureGitExcludes(project.root, toExclude);

@@ -381,7 +381,7 @@ describe('test isolation (AGENTS.md rule 5)', () => {
 });
 
 describe('agent configs, --hook, and coop doctor', () => {
-  it('merges into an owner .mcp.json and skips a commented opencode.jsonc byte for byte (DoD)', async () => {
+  it('merges into an untracked owner .mcp.json and skips a commented opencode.jsonc byte for byte (DoD)', async () => {
     const dir = repo('with-configs');
     const fakeHome = env['HOME'] as string;
     mkdirSync(join(fakeHome, '.claude'), { recursive: true });
@@ -389,9 +389,10 @@ describe('agent configs, --hook, and coop doctor', () => {
 
     const ownerMcp = '{\n  "mcpServers": {\n    "mine": { "command": "my-mcp" }\n  }\n}\n';
     const ownerOpencode = '{\n  // owner comment\n  "theme": "dark"\n}\n';
-    write(join(dir, '.mcp.json'), ownerMcp);
     write(join(dir, 'opencode.jsonc'), ownerOpencode);
     commitAll(dir);
+    // Untracked local .mcp.json: CooperationAI merges its entry without touching the owner's server.
+    write(join(dir, '.mcp.json'), ownerMcp);
 
     const res = await coop(dir, 'connect', '--json');
     expect(res.code).toBe(0);
