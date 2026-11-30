@@ -6,3 +6,4 @@ export {
   type DeepLinkResult,
   type DesktopDeepLinkSpec,
 } from './deep-link.js';
+export { HEADLESS_SPECS, headlessStatus, type HeadlessSpec } from './run/command.js';

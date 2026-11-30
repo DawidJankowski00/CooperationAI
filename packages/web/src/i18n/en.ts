@@ -303,6 +303,8 @@ export const en = {
   // Headless CLI runs (CA-30)
   'runs.heading': 'CLI runs',
   'runs.start': 'Start',
+  'runs.startUnavailable':
+    'Start is not available for {agent}: its docs do not confirm how to pass the prompt headless. Use Copy prompt.',
   'runs.starting': 'Starting…',
   'runs.stop': 'Stop',
   'runs.stopping': 'Stopping…',
@@ -335,6 +337,34 @@ export const en = {
   'runs.saveSettings': 'Save CLI settings',
   'runs.settingsSaved': 'CLI run settings saved.',
 
+  'nav.runHistory': 'Runs',
+  'runHistory.title': 'Run history',
+  'runHistory.intro':
+    'CLI runs started from Dispatch: how long each agent took, how its runs ended, and how often a review sent a task back.',
+  'runHistory.empty': 'No CLI runs yet. Start an agent from Dispatch.',
+  'runHistory.byAgent': 'By agent',
+  'runHistory.byTask': 'By task',
+  'runHistory.allRuns': 'All runs',
+  'runHistory.col.agent': 'Agent',
+  'runHistory.col.task': 'Task',
+  'runHistory.col.runs': 'Runs',
+  'runHistory.col.results': 'Results',
+  'runHistory.col.result': 'Result',
+  'runHistory.col.total': 'Total time',
+  'runHistory.col.average': 'Average time',
+  'runHistory.col.duration': 'Time',
+  'runHistory.col.tokens': 'Tokens',
+  'runHistory.col.reviewRounds': 'Review rounds',
+  'runHistory.col.started': 'Started',
+  'runHistory.col.role': 'Role',
+  'runHistory.count.succeeded': '{n} succeeded',
+  'runHistory.count.failed': '{n} failed',
+  'runHistory.count.stopped': '{n} stopped',
+  'runHistory.count.running': '{n} running',
+  'runHistory.tokensValue': '{input} in / {output} out',
+  'runHistory.taskGone': '(task file removed)',
+  'runHistory.tokensNote':
+    'Tokens appear only when the agent reports them: Claude Code with --output-format json or stream-json, Codex with --json (add the flag in the CLI run settings on Dispatch).',
   'nav.skills': 'Skills',
   'skills.title': 'Skills',
   'skills.trusted':

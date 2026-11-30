@@ -13,6 +13,7 @@ import {
   type IssueItem,
   type ProgressSnapshot,
   type ProjectAbout,
+  type RunHistory,
   type RunRecord,
   type AutoDispatchStatus,
   type RunsConfig,
@@ -585,6 +586,115 @@ const INITIAL_MOCK_ISSUES: Record<string, IssueItem[]> = {
   'demo-shop': [],
 };
 
+/** Example run history of the example project (CA-32): three runs on two tasks. */
+function mockRunHistory(projectId: string): RunHistory {
+  if (projectId !== 'cooperationai') return { runs: [], byAgent: [], byTask: [] };
+  const base = {
+    projectId,
+    family: 'claude',
+    command: 'claude',
+    args: ['-p'],
+    cwd: 'C:/dev/CooperationAI-wt/CA-08',
+    pid: null,
+  };
+  const zero = { succeeded: 0, failed: 0, stopped: 0, running: 0 };
+  return {
+    runs: [
+      {
+        ...base,
+        id: 'ca-08-20261130101500-c3',
+        taskId: 'CA-08',
+        agentId: 'codex',
+        family: 'gpt',
+        command: 'codex',
+        args: ['exec', '-'],
+        role: 'reviewer',
+        status: 'failed',
+        startedAt: '2026-11-30T10:15:00.000Z',
+        finishedAt: '2026-11-30T10:16:30.000Z',
+        exitCode: 1,
+        logFile: '.coop/runs/ca-08-20261130101500-c3.log',
+        durationMs: 90_000,
+        tokens: { input: 25_000, output: 200 },
+      },
+      {
+        ...base,
+        id: 'ca-08-20261130100000-b2',
+        taskId: 'CA-08',
+        agentId: 'claude-code',
+        role: 'author',
+        status: 'succeeded',
+        startedAt: '2026-11-30T10:00:00.000Z',
+        finishedAt: '2026-11-30T10:12:30.000Z',
+        exitCode: 0,
+        logFile: '.coop/runs/ca-08-20261130100000-b2.log',
+        durationMs: 750_000,
+        tokens: { input: 1_200, output: 340 },
+      },
+      {
+        ...base,
+        id: 'ca-07-20261129160000-a1',
+        taskId: 'CA-07',
+        agentId: 'claude-code',
+        role: 'author',
+        status: 'stopped',
+        startedAt: '2026-11-29T16:00:00.000Z',
+        finishedAt: '2026-11-29T16:05:00.000Z',
+        exitCode: null,
+        logFile: '.coop/runs/ca-07-20261129160000-a1.log',
+        durationMs: 300_000,
+        tokens: null,
+      },
+    ],
+    byAgent: [
+      {
+        agentId: 'claude-code',
+        runs: 2,
+        ...zero,
+        succeeded: 1,
+        stopped: 1,
+        totalDurationMs: 1_050_000,
+        averageDurationMs: 525_000,
+        tokens: { input: 1_200, output: 340 },
+      },
+      {
+        agentId: 'codex',
+        runs: 1,
+        ...zero,
+        failed: 1,
+        totalDurationMs: 90_000,
+        averageDurationMs: 90_000,
+        tokens: { input: 25_000, output: 200 },
+      },
+    ],
+    byTask: [
+      {
+        taskId: 'CA-07',
+        title: 'Web app: Progress view with who is doing what',
+        reviewRounds: 0,
+        runs: 1,
+        ...zero,
+        stopped: 1,
+        totalDurationMs: 300_000,
+        averageDurationMs: 300_000,
+        tokens: null,
+      },
+      {
+        taskId: 'CA-08',
+        title: 'Web app: dependency graph',
+        reviewRounds: 1,
+        runs: 2,
+        ...zero,
+        succeeded: 1,
+        failed: 1,
+        totalDurationMs: 840_000,
+        averageDurationMs: 420_000,
+        tokens: { input: 26_200, output: 540 },
+      },
+    ],
+  };
+}
+
 export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiClient {
   const stateByProject = new Map(projects.map((p) => [p.id, buildInitialMockTasks(p.id)]));
   const issuesByProject = new Map<string, IssueItem[]>(
@@ -1060,6 +1170,8 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
         },
       });
     },
+    getRunHistory: (projectId) =>
+      Promise.resolve(runsByProject.has(projectId) ? mockRunHistory(projectId) : null),
     getRunLog: (_projectId, runId) => {
       for (const list of runsByProject.values()) {
         const found = list.find((r) => r.id === runId);

@@ -8,6 +8,7 @@ import {
   adapterById,
   adapterSupportsHeadless,
   buildHeadlessCommand,
+  headlessStatus,
 } from '@cooperationai/adapters';
 import {
   authorFamily,
@@ -21,6 +22,7 @@ import {
   type PromptLanguage,
   type Role,
 } from '@cooperationai/core';
+import { buildRunHistory, type HistoryTask, type RunHistory } from './history.js';
 import { ServerActionError, type ServerProject } from '../project-store.js';
 import type { LiveEventHub } from '../watcher.js';
 import { killProcessTree } from './process-tree.js';
@@ -98,6 +100,11 @@ function normalizeForCompare(p: string): string {
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
+/** Quotes one argument for a cmd.exe line; the caller has refused `"` and other metacharacters. */
+function quoteForCmd(arg: string): string {
+  return arg === '' || /\s/.test(arg) ? `"${arg}"` : arg;
+}
+
 /**
  * Returns `worktree` only when it exists AND is a registered git worktree of `projectRoot`;
  * otherwise falls back to `projectRoot` so an untrusted task file cannot point a run at an
@@ -148,7 +155,15 @@ export class RunManager {
         if (!name.endsWith('.json')) continue;
         try {
           const parsed = JSON.parse(readFileSync(join(dir, name), 'utf8')) as RunRecord;
-          if (parsed && typeof parsed.id === 'string') byId.set(parsed.id, parsed);
+          // A record without the fields the lists sort and group by is skipped (CA-32).
+          if (
+            parsed &&
+            typeof parsed.id === 'string' &&
+            typeof parsed.startedAt === 'string' &&
+            typeof parsed.taskId === 'string' &&
+            typeof parsed.agentId === 'string'
+          )
+            byId.set(parsed.id, parsed);
         } catch {
           // Ignore malformed metadata files.
         }
@@ -163,6 +178,24 @@ export class RunManager {
     return [...byId.values()]
       .filter((r) => !wantedTask || r.taskId === wantedTask)
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  }
+
+  /**
+   * Run history and metrics per agent and per task (CA-32). A record whose id is not a plain run id
+   * is left out, so a run's log is read only from `.coop/runs/<id>.log`.
+   */
+  history(project: ServerProject, tasks: readonly HistoryTask[], now: Date): RunHistory {
+    const records = this.listRuns(project).filter((r) => /^[a-z0-9-]+$/i.test(r.id));
+    const dir = runsDir(project.root);
+    return buildRunHistory(
+      records,
+      tasks,
+      (record) => {
+        const logPath = join(dir, `${record.id}.log`);
+        return existsSync(logPath) ? readFileSync(logPath, 'utf8') : '';
+      },
+      now,
+    );
   }
 
   /** Reads the live or completed log output of a run. */
@@ -205,6 +238,14 @@ export class RunManager {
     const agentId = input.agentId.trim().toLowerCase();
     if (!adapterSupportsHeadless(agentId)) {
       throw new ServerActionError(400, `Agent "${agentId}" does not support headless CLI runs.`);
+    }
+    // Only commands confirmed by the agent's docs are started (CA-40).
+    const status = headlessStatus(agentId);
+    if (!status.startable) {
+      throw new ServerActionError(
+        400,
+        `"${agentId}" cannot be started from the page yet: ${status.reason}. Use Copy prompt.`,
+      );
     }
 
     const adapter = adapterById(agentId);
@@ -284,8 +325,19 @@ export class RunManager {
         }
       }
     }
+    if (isBatch && /["%\r\n]/.test(resolved)) {
+      throw new ServerActionError(
+        400,
+        `The path of "${built.command}" (${resolved}) contains characters unsafe for Windows .cmd execution.`,
+      );
+    }
     const spawnCmd = isBatch ? (env['ComSpec'] ?? 'cmd.exe') : resolved;
-    const spawnArgs = isBatch ? ['/d', '/c', resolved, ...fullArgs] : fullArgs;
+    // A .cmd shim runs through cmd.exe. The whole command line is quoted once more (`/s /c ""…""`),
+    // so a path with spaces and an argument with spaces (the fixed -p query) both survive: without
+    // it, cmd.exe strips the first and last quote of the line (CA-40).
+    const spawnArgs = isBatch
+      ? ['/d', '/s', '/c', `"${[resolved, ...fullArgs].map(quoteForCmd).join(' ')}"`]
+      : fullArgs;
 
     const dir = runsDir(project.root);
     mkdirSync(dir, { recursive: true });
@@ -300,6 +352,7 @@ export class RunManager {
       shell: false,
       detached: process.platform !== 'win32',
       windowsHide: true,
+      windowsVerbatimArguments: isBatch,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     if (child.stdin) {

@@ -117,6 +117,31 @@ test.describe('Dispatch page', () => {
       'Otwórz w aplikacji',
     );
   });
+
+  test('offers Start only for agents whose headless command the docs confirm (CA-40)', async ({
+    page,
+  }) => {
+    await page.goto('/p/cooperationai/dispatch');
+    const card08 = page.locator('[data-dispatch-task="CA-08"]');
+    await expect(card08).toBeVisible();
+
+    for (const agent of ['claude-code', 'gemini-cli', 'codex']) {
+      await card08.getByLabel('Agent').selectOption(agent);
+      await expect(card08.getByRole('button', { name: 'Start' })).toBeVisible();
+    }
+    for (const agent of ['antigravity', 'opencode']) {
+      await card08.getByLabel('Agent').selectOption(agent);
+      await expect(card08.getByRole('button', { name: 'Start' })).toHaveCount(0);
+      await expect(card08.locator(`[data-start-unavailable="${agent}"]`)).toContainText(
+        'Start is not available for',
+      );
+    }
+
+    await page.getByRole('combobox', { name: 'Language' }).selectOption('pl');
+    await expect(card08.locator('[data-start-unavailable="opencode"]')).toContainText(
+      'Start nie jest dostępny dla',
+    );
+  });
 });
 
 test.describe('Task page (live server)', () => {

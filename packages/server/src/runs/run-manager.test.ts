@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { STDIN_QUERY } from '@cooperationai/adapters';
 import { parseProjectConfig } from '@cooperationai/core';
 import type { ServerProject } from '../project-store.js';
 import { LiveEventHub } from '../watcher.js';
@@ -117,7 +118,7 @@ describe('RunManager (CA-30)', () => {
       const firstLog = runs.readRunLog(project, first.id);
       expect(firstLog.status).toBe('succeeded');
       expect(firstLog.output.toLowerCase()).toContain(`cwd=${wtDir.toLowerCase()}`);
-      expect(firstLog.output).toContain('ARGS=["-p"]');
+      expect(firstLog.output).toContain(`ARGS=${JSON.stringify(['-p', STDIN_QUERY])}`);
       expect(firstLog.output).toContain('STDIN="Do CA-01"');
       expect(existsSync(join(root, '.coop', 'runs', `${first.id}.log`))).toBe(true);
       expect(existsSync(join(root, '.coop', 'runs', `${first.id}.json`))).toBe(true);
@@ -150,7 +151,9 @@ describe('RunManager (CA-30)', () => {
       });
       await waitFor(() => runs.readRunLog(reloadedProject, second.id).status === 'succeeded');
       const secondLog = runs.readRunLog(reloadedProject, second.id);
-      expect(secondLog.output).toContain('ARGS=["--allow-edit","--verbose","-p"]');
+      expect(secondLog.output).toContain(
+        `ARGS=${JSON.stringify(['--allow-edit', '--verbose', '-p', STDIN_QUERY])}`,
+      );
       expect(secondLog.output).toContain('STDIN="Do CA-01 again"');
     } finally {
       await runs.stopAll();
@@ -159,7 +162,8 @@ describe('RunManager (CA-30)', () => {
   });
 
   it('delivers the full multi-paragraph prompt via stdin to a .cmd/.sh shim without cmd.exe truncation or injection', async () => {
-    const root = makeTempDir('coop-runs-shim-');
+    // A space in the folder name, as in a Windows user name: the .cmd line must stay intact (CA-40).
+    const root = makeTempDir('coop-runs shim-');
     const capturedPath = join(root, 'captured.json');
     const pwnedPath = join(root, 'pwned.txt');
     const workerScript = join(root, 'shim-worker.mjs');
@@ -217,7 +221,7 @@ describe('RunManager (CA-30)', () => {
         argv: string[];
         stdin: string;
       };
-      expect(captured.argv).toEqual(['-p']);
+      expect(captured.argv).toEqual(['-p', STDIN_QUERY]);
       // Multi-paragraph role prompt arrives intact (first line, hostile title, and final paragraph).
       expect(captured.stdin).toContain('You work as **claude-code**');
       expect(captured.stdin).toContain(hostileTitle);
@@ -236,6 +240,44 @@ describe('RunManager (CA-30)', () => {
           ),
         ).rejects.toMatchObject({ statusCode: 400 });
       }
+    } finally {
+      await runs.stopAll();
+      hub.close();
+    }
+  });
+
+  it('refuses agents whose headless command the docs do not confirm, with the reason (CA-40)', async () => {
+    const root = makeTempDir('coop-runs-unconfirmed-');
+    const marker = join(root, 'started.txt');
+    const script = join(root, 'agent.mjs');
+    writeFileSync(
+      script,
+      `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "x");`,
+      'utf8',
+    );
+    const hub = new LiveEventHub();
+    const runs = new RunManager(hub, {
+      commandOverrides: {
+        antigravity: { command: process.execPath, prependArgs: [script] },
+        opencode: { command: process.execPath, prependArgs: [script] },
+      },
+    });
+    try {
+      const project = makeFakeProject(root);
+      for (const agentId of ['antigravity', 'opencode']) {
+        await expect(
+          runs.startRun(
+            project,
+            { id: 'CA-11', title: 'X', author: null, author_family: null, worktree: null },
+            { taskId: 'CA-11', agentId, role: 'author', prompt: 'Hi' },
+          ),
+        ).rejects.toMatchObject({
+          statusCode: 400,
+          message: expect.stringMatching(/cannot be started from the page yet: its documentation/),
+        });
+      }
+      expect(existsSync(marker)).toBe(false);
+      expect(existsSync(join(root, '.coop', 'runs'))).toBe(false);
     } finally {
       await runs.stopAll();
       hub.close();

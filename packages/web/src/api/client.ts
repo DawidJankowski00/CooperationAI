@@ -31,6 +31,7 @@ import {
   type RunRecord,
   type AutoDispatchStatus,
   type RunsConfig,
+  type RunHistory,
   type RunsSnapshot,
   type TaskDetailSnapshot,
 } from './contract.js';
@@ -293,6 +294,12 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
       const encoded = encodeURIComponent(projectId);
       const query = taskId?.trim() ? `?taskId=${encodeURIComponent(taskId.trim())}` : '';
       return getJson<RunsSnapshot>(`/projects/${encoded}/runs${query}`, fetcher);
+    },
+    getRunHistory(projectId) {
+      return getJson<RunHistory>(
+        `/projects/${encodeURIComponent(projectId)}/runs/history`,
+        fetcher,
+      );
     },
     getRunLog(projectId, runId) {
       return getJson<RunLogResponse>(

@@ -7,6 +7,7 @@ import { GraphPage } from '../graph/GraphPage.js';
 import { IssuesPage } from '../issues/IssuesPage.js';
 import { SkillsPage } from '../skills/SkillsPage.js';
 import { ProgressPage } from '../progress/ProgressPage.js';
+import { RunsPage } from '../runs/RunsPage.js';
 import { TaskPage } from '../task/TaskPage.js';
 import { CONNECT_COMMAND } from './common.js';
 import { Layout } from './Layout.js';
@@ -27,6 +28,7 @@ export function createRouter() {
         { path: 'tasks/:taskId', element: <TaskPage /> },
         { path: 'issues', element: <IssuesPage /> },
         { path: 'skills', element: <SkillsPage /> },
+        { path: 'runs', element: <RunsPage /> },
         { path: '*', element: <UnknownView /> },
       ],
     },

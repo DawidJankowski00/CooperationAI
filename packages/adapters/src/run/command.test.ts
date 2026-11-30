@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { HEADLESS_SPECS, adapterSupportsHeadless, buildHeadlessCommand } from './command.js';
+import {
+  HEADLESS_SPECS,
+  STDIN_QUERY,
+  UNSAFE_CMD_ARG,
+  adapterSupportsHeadless,
+  buildHeadlessCommand,
+  headlessStatus,
+} from './command.js';
 
 describe('headless CLI command builder (CA-30)', () => {
   it('supports all five CooperationAI adapters with stdin prompt and empty permission flags by default', () => {
@@ -14,13 +21,13 @@ describe('headless CLI command builder (CA-30)', () => {
     expect(buildHeadlessCommand('claude-code', { prompt: 'Work on CA-01' })).toEqual({
       adapterId: 'claude-code',
       command: 'claude',
-      args: ['-p'],
+      args: ['-p', STDIN_QUERY],
       stdin: 'Work on CA-01',
     });
     expect(buildHeadlessCommand('gemini-cli', { prompt: 'Work on CA-01' })).toEqual({
       adapterId: 'gemini-cli',
       command: 'gemini',
-      args: ['-p'],
+      args: ['-p', STDIN_QUERY],
       stdin: 'Work on CA-01',
     });
     expect(buildHeadlessCommand('codex', { prompt: 'Work on CA-01' })).toEqual({
@@ -52,7 +59,7 @@ describe('headless CLI command builder (CA-30)', () => {
     expect(built).toEqual({
       adapterId: 'claude-code',
       command: '/tmp/fake-claude',
-      args: ['--dangerously-skip-permissions', '--verbose', '-p'],
+      args: ['--dangerously-skip-permissions', '--verbose', '-p', STDIN_QUERY],
       stdin: 'Fix tests',
     });
   });
@@ -69,5 +76,23 @@ describe('headless CLI command builder (CA-30)', () => {
         permissionFlags: ['--ok\n--evil'],
       }),
     ).toThrow(/control characters/);
+  });
+
+  it('offers only commands the docs confirm, each with its doc link (CA-40)', () => {
+    expect(headlessStatus('claude-code')).toEqual({ startable: true });
+    expect(headlessStatus('gemini-cli')).toEqual({ startable: true });
+    expect(headlessStatus('codex')).toEqual({ startable: true });
+    for (const id of ['antigravity', 'opencode']) {
+      const status = headlessStatus(id);
+      expect(status.startable).toBe(false);
+      expect(!status.startable && status.reason).toMatch(/its documentation/);
+    }
+    expect(headlessStatus('unknown-agent').startable).toBe(false);
+    expect(headlessStatus('__proto__').startable).toBe(false);
+    for (const spec of Object.values(HEADLESS_SPECS)) {
+      expect(spec.docUrl).toMatch(/^https:\/\//);
+    }
+    // The fixed query goes through cmd.exe for .cmd shims: plain words only.
+    expect(UNSAFE_CMD_ARG.test(STDIN_QUERY)).toBe(false);
   });
 });

@@ -307,6 +307,8 @@ export const pl: Messages = {
   // Headless CLI runs (CA-30)
   'runs.heading': 'Uruchomienia CLI',
   'runs.start': 'Uruchom',
+  'runs.startUnavailable':
+    'Start nie jest dostępny dla {agent}: jego dokumentacja nie potwierdza, jak przekazać prompt bez interakcji. Użyj Kopiuj prompt.',
   'runs.starting': 'Uruchamianie…',
   'runs.stop': 'Zatrzymaj',
   'runs.stopping': 'Zatrzymywanie…',
@@ -340,6 +342,34 @@ export const pl: Messages = {
   'runs.saveSettings': 'Zapisz ustawienia CLI',
   'runs.settingsSaved': 'Zapisano ustawienia uruchomień CLI.',
 
+  'nav.runHistory': 'Uruchomienia',
+  'runHistory.title': 'Historia uruchomień',
+  'runHistory.intro':
+    'Uruchomienia agentów CLI z Dispatch: ile trwała praca każdego agenta, jak się kończyła i jak często review odsyłało zadanie.',
+  'runHistory.empty': 'Brak uruchomień. Uruchom agenta z Dispatch.',
+  'runHistory.byAgent': 'Według agenta',
+  'runHistory.byTask': 'Według zadania',
+  'runHistory.allRuns': 'Wszystkie uruchomienia',
+  'runHistory.col.agent': 'Agent',
+  'runHistory.col.task': 'Zadanie',
+  'runHistory.col.runs': 'Uruchomienia',
+  'runHistory.col.results': 'Wyniki',
+  'runHistory.col.result': 'Wynik',
+  'runHistory.col.total': 'Czas łącznie',
+  'runHistory.col.average': 'Czas średnio',
+  'runHistory.col.duration': 'Czas',
+  'runHistory.col.tokens': 'Tokeny',
+  'runHistory.col.reviewRounds': 'Rundy review',
+  'runHistory.col.started': 'Start',
+  'runHistory.col.role': 'Rola',
+  'runHistory.count.succeeded': 'udane: {n}',
+  'runHistory.count.failed': 'nieudane: {n}',
+  'runHistory.count.stopped': 'zatrzymane: {n}',
+  'runHistory.count.running': 'trwające: {n}',
+  'runHistory.tokensValue': '{input} wej. / {output} wyj.',
+  'runHistory.taskGone': '(plik zadania usunięty)',
+  'runHistory.tokensNote':
+    'Tokeny widać tylko, gdy agent je podaje: Claude Code z --output-format json lub stream-json, Codex z --json (dodaj flagę w ustawieniach uruchomień CLI na Dispatch).',
   'nav.skills': 'Skille',
   'skills.title': 'Skille',
   'skills.trusted':
