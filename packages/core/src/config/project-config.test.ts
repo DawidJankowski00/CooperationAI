@@ -43,6 +43,10 @@ describe('projectConfigSchema & parseProjectConfig', () => {
         autoImportMinutes: 0,
         closeOnMerge: true,
       },
+      runs: {
+        maxParallel: 2,
+        permissionFlags: {},
+      },
       trustedSkillSources: [...DEFAULT_TRUSTED_SKILL_SOURCES],
       port: 4747,
       language: 'en',

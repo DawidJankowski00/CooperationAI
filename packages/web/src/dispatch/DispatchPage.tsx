@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import type { Role } from '@cooperationai/core';
-import type { DispatchSnapshot, DispatchTask } from '../api/contract.js';
+import type { DispatchSnapshot, DispatchTask, RunRecord, RunsSnapshot } from '../api/contract.js';
 import { useApi, useLoad } from '../api/use-api.js';
 import { NotFound } from '../app/common.js';
 import { useI18n } from '../i18n/i18n.js';
@@ -33,6 +33,9 @@ export function DispatchPage() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyTask, setBusyTask] = useState<string | null>(null);
+  const [maxParallelInput, setMaxParallelInput] = useState('2');
+  const [flagsByAgent, setFlagsByAgent] = useState<Record<string, string>>({});
+  const [savingSettings, setSavingSettings] = useState(false);
 
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -51,16 +54,38 @@ export function DispatchPage() {
   const loaded = useLoad(`dispatch:${projectId}:${revision}`, () =>
     api.getDispatchSnapshot(projectId),
   );
+  const loadedRuns = useLoad(`dispatch-runs:${projectId}:${revision}`, () =>
+    api.getRuns(projectId),
+  );
   const [snapshot, setSnapshot] = useState<{ projectId: string; data: DispatchSnapshot } | null>(
     null,
   );
+  const [runsSnapshot, setRunsSnapshot] = useState<{
+    projectId: string;
+    data: RunsSnapshot;
+  } | null>(null);
   useEffect(() => {
     if (loaded.state === 'ready' && loaded.data) {
       setSnapshot({ projectId, data: loaded.data });
     }
   }, [loaded, projectId]);
+  useEffect(() => {
+    if (loadedRuns.state === 'ready' && loadedRuns.data) {
+      setRunsSnapshot({ projectId, data: loadedRuns.data });
+      setMaxParallelInput(String(loadedRuns.data.config.maxParallel));
+      const mapped: Record<string, string> = {};
+      for (const a of DISPATCH_ADAPTERS) {
+        mapped[a.id] = (loadedRuns.data.config.permissionFlags[a.id] ?? []).join(' ');
+      }
+      setFlagsByAgent(mapped);
+    }
+  }, [loadedRuns, projectId]);
 
   const current = snapshot?.projectId === projectId ? snapshot.data : null;
+  const activeRuns: RunRecord[] =
+    runsSnapshot?.projectId === projectId
+      ? runsSnapshot.data.runs.filter((r) => r.status === 'running')
+      : [];
 
   useEffect(() => {
     if (current) {
@@ -129,6 +154,70 @@ export function DispatchPage() {
       setStatusMessage(t('dispatch.promptCopied'));
     } catch {
       setActionError(t('about.copyFailed'));
+    }
+  };
+
+  const onStartRun = async (task: DispatchTask, pairing: Pairing) => {
+    setBusyTask(task.id);
+    setActionError(null);
+    setStatusMessage(null);
+    try {
+      await api.startRun(projectId, {
+        taskId: task.id,
+        agentId: pairing.agent,
+        family: pairing.family,
+        role: pairing.role,
+        language,
+      });
+      setStatusMessage(t('runs.started', { agent: pairing.agent, taskId: task.id }));
+      setRevision((r) => r + 1);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusyTask(null);
+    }
+  };
+
+  const onStopRun = async (run: RunRecord) => {
+    setBusyTask(run.taskId);
+    setActionError(null);
+    setStatusMessage(null);
+    try {
+      await api.stopRun(projectId, run.id);
+      setStatusMessage(t('runs.stopped', { id: run.id }));
+      setRevision((r) => r + 1);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusyTask(null);
+    }
+  };
+
+  const onSaveRunsSettings = async (event: FormEvent) => {
+    event.preventDefault();
+    setSavingSettings(true);
+    setActionError(null);
+    setStatusMessage(null);
+    try {
+      const parsedMax = Number.parseInt(maxParallelInput, 10);
+      const permissionFlags: Record<string, string[]> = {};
+      for (const a of DISPATCH_ADAPTERS) {
+        const parts = (flagsByAgent[a.id] ?? '')
+          .split(/\s+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (parts.length > 0) permissionFlags[a.id] = parts;
+      }
+      await api.setRunsConfig(projectId, {
+        ...(Number.isInteger(parsedMax) ? { maxParallel: parsedMax } : {}),
+        permissionFlags,
+      });
+      setStatusMessage(t('runs.settingsSaved'));
+      setRevision((r) => r + 1);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSavingSettings(false);
     }
   };
 
@@ -387,6 +476,27 @@ export function DispatchPage() {
                           ? t('dispatch.applyReviewer')
                           : t('dispatch.applyAssign')}
                       </button>
+
+                      {(() => {
+                        const running = activeRuns.find((r) => r.taskId === task.id);
+                        return running ? (
+                          <button
+                            type="button"
+                            disabled={busyTask !== null}
+                            onClick={() => void onStopRun(running)}
+                          >
+                            {busyTask === task.id ? t('runs.stopping') : t('runs.stop')}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busyTask !== null || check.familyConflict !== null}
+                            onClick={() => void onStartRun(task, pairing)}
+                          >
+                            {busyTask === task.id ? t('runs.starting') : t('runs.start')}
+                          </button>
+                        );
+                      })()}
                     </div>
 
                     {check.familyConflict && (
@@ -418,6 +528,41 @@ export function DispatchPage() {
           )}
         </section>
       </div>
+
+      <details className="runs-settings">
+        <summary>{t('runs.settingsHeading')}</summary>
+        <form className="stack-form" onSubmit={(e) => void onSaveRunsSettings(e)}>
+          <label className="field">
+            <span>{t('runs.maxParallel')}</span>
+            <input
+              type="number"
+              min={1}
+              max={16}
+              value={maxParallelInput}
+              onChange={(e) => setMaxParallelInput(e.target.value)}
+            />
+          </label>
+          <fieldset className="runs-flags-fieldset">
+            <legend>{t('runs.permissionFlags')}</legend>
+            <p className="muted">{t('runs.permissionFlagsHint')}</p>
+            {DISPATCH_ADAPTERS.map((adapter) => (
+              <label key={adapter.id} className="field">
+                <span>{adapter.label}</span>
+                <input
+                  type="text"
+                  value={flagsByAgent[adapter.id] ?? ''}
+                  onChange={(e) =>
+                    setFlagsByAgent((prev) => ({ ...prev, [adapter.id]: e.target.value }))
+                  }
+                />
+              </label>
+            ))}
+          </fieldset>
+          <button type="submit" disabled={savingSettings}>
+            {t('runs.saveSettings')}
+          </button>
+        </form>
+      </details>
     </article>
   );
 }

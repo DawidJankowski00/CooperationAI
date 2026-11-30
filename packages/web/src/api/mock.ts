@@ -13,6 +13,8 @@ import {
   type IssueItem,
   type ProgressSnapshot,
   type ProjectAbout,
+  type RunRecord,
+  type RunsConfig,
   type TaskDetailSnapshot,
 } from './contract.js';
 
@@ -590,7 +592,13 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
       list.map((item) => ({ ...item })),
     ]),
   );
+  const runsByProject = new Map<string, RunRecord[]>(projects.map((p) => [p.id, []]));
+  const runLogs = new Map<string, string>();
+  const runsConfigByProject = new Map<string, RunsConfig>(
+    projects.map((p) => [p.id, { maxParallel: 2, permissionFlags: {} }]),
+  );
   let nextMockId = 10;
+  let nextRunSeq = 1;
 
   const findTask = (projectId: string, taskId: string) => {
     const store = stateByProject.get(projectId);
@@ -1033,6 +1041,91 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
         importedCount,
         skippedCount: results.length - importedCount,
         results,
+      });
+    },
+    getRuns: (projectId, taskId) => {
+      const list = runsByProject.get(projectId);
+      const config = runsConfigByProject.get(projectId);
+      if (!list || !config) return Promise.resolve(null);
+      const wanted = taskId?.trim().toUpperCase();
+      return Promise.resolve({
+        runs: list.filter((r) => !wanted || r.taskId === wanted).map((r) => ({ ...r })),
+        config: {
+          maxParallel: config.maxParallel,
+          permissionFlags: { ...config.permissionFlags },
+        },
+      });
+    },
+    getRunLog: (_projectId, runId) => {
+      for (const list of runsByProject.values()) {
+        const found = list.find((r) => r.id === runId);
+        if (found) {
+          return Promise.resolve({
+            id: found.id,
+            status: found.status,
+            output: runLogs.get(found.id) ?? '',
+          });
+        }
+      }
+      return Promise.resolve(null);
+    },
+    startRun: (projectId, payload) => {
+      const list = runsByProject.get(projectId);
+      const config = runsConfigByProject.get(projectId);
+      if (!list || !config) return Promise.reject(new ApiError('Project not found.', 404));
+      const { task } = findTask(projectId, payload.taskId);
+      const running = list.filter((r) => r.status === 'running');
+      if (running.length >= config.maxParallel) {
+        return Promise.reject(
+          new ApiError(
+            `Parallel run limit reached (${running.length}/${config.maxParallel}).`,
+            409,
+          ),
+        );
+      }
+      const id = `${task.id.toLowerCase()}-mock-${nextRunSeq++}`;
+      const record: RunRecord = {
+        id,
+        projectId,
+        taskId: task.id,
+        agentId: payload.agentId,
+        family: payload.family ?? 'claude',
+        role: payload.role,
+        command: payload.agentId,
+        args: ['-p', payload.prompt ?? `Work on ${task.id}`],
+        cwd: task.worktree ?? projects.find((p) => p.id === projectId)?.path ?? '.',
+        pid: 40000 + nextRunSeq,
+        status: 'running',
+        startedAt: new Date().toISOString(),
+        finishedAt: null,
+        exitCode: null,
+        logFile: `.coop/runs/${id}.log`,
+      };
+      list.unshift(record);
+      runLogs.set(id, `[mock] started ${payload.agentId} (${payload.role}) on ${task.id}\n`);
+      return Promise.resolve({ ...record });
+    },
+    stopRun: (projectId, runId) => {
+      const list = runsByProject.get(projectId);
+      const found = list?.find((r) => r.id === runId && r.status === 'running');
+      if (!found) return Promise.reject(new ApiError(`No active run "${runId}".`, 404));
+      found.status = 'stopped';
+      found.finishedAt = new Date().toISOString();
+      found.exitCode = 1;
+      runLogs.set(runId, `${runLogs.get(runId) ?? ''}[mock] stopped by owner\n`);
+      return Promise.resolve({ ...found });
+    },
+    setRunsConfig: (projectId, change) => {
+      const current = runsConfigByProject.get(projectId);
+      if (!current) return Promise.reject(new ApiError('Project not found.', 404));
+      const next: RunsConfig = {
+        maxParallel: change.maxParallel ?? current.maxParallel,
+        permissionFlags: change.permissionFlags ?? current.permissionFlags,
+      };
+      runsConfigByProject.set(projectId, next);
+      return Promise.resolve({
+        maxParallel: next.maxParallel,
+        permissionFlags: { ...next.permissionFlags },
       });
     },
     subscribeEvents: () => () => undefined,

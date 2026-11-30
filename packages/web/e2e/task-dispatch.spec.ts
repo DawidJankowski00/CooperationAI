@@ -315,4 +315,102 @@ test.describe('Task page (live server)', () => {
       rmSync(tempRoot, { recursive: true, force: true });
     }
   });
+
+  test('starts a fake CLI agent from Dispatch, streams live output on Task page, and stops it (CA-30)', async ({
+    page,
+  }) => {
+    const tempRoot = mkdtempSync(join(tmpdir(), 'coop-cli-run-e2e-'));
+    const projectDir = join(tempRoot, 'demo-repo');
+    const configDir = join(tempRoot, 'config');
+    mkdirSync(join(projectDir, '.coop', 'tasks'), { recursive: true });
+    writeFileSync(
+      join(projectDir, '.coop', 'config.json'),
+      JSON.stringify({ prefix: 'CA', areas: ['Core'] }, null, 2),
+      'utf8',
+    );
+    writeFileSync(
+      join(projectDir, '.coop', 'tasks', 'CA-01-cli-demo.md'),
+      [
+        '---',
+        'id: CA-01',
+        'title: Run CLI agent demo',
+        'area: Core',
+        'kind: task',
+        'parent:',
+        'origin: owner',
+        'status: todo',
+        'assignee:',
+        'author:',
+        'author_family:',
+        'reviewer:',
+        'reviewer_family:',
+        'depends_on: []',
+        'blocked_by: []',
+        'files: []',
+        'estimate: 0.5d',
+        'branch:',
+        'worktree:',
+        'round: 0',
+        'merged:',
+        'issue:',
+        'blocked_reason:',
+        '---',
+        '',
+        '# CA-01 — Run CLI agent demo',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const fakeAgent = join(tempRoot, 'fake-e2e-agent.mjs');
+    writeFileSync(
+      fakeAgent,
+      ['console.log("E2E_AGENT_LIVE_OUTPUT");', 'setInterval(() => {}, 1000);'].join('\n'),
+      'utf8',
+    );
+
+    const registryOpts = {
+      homeDir: join(tempRoot, 'fake-home'),
+      env: {
+        [COOP_CONFIG_DIR_ENV]: configDir,
+        APPDATA: join(tempRoot, 'fake-appdata'),
+        XDG_CONFIG_HOME: join(tempRoot, 'fake-xdg'),
+      },
+    };
+    await registerProject({ id: 'demo', name: 'Demo', path: projectDir }, registryOpts);
+
+    const server = createServer({
+      port: 0,
+      registry: registryOpts,
+      webDistDir: webDistLiveDir,
+      runs: {
+        commandOverrides: {
+          'claude-code': { command: process.execPath, prependArgs: [fakeAgent] },
+        },
+      },
+    });
+
+    try {
+      const { url } = await server.start();
+      await page.goto(`${url}/p/demo/dispatch`);
+      const card = page.locator('[data-dispatch-task="CA-01"]');
+      await expect(card).toBeVisible();
+
+      // Start CLI agent from Dispatch card.
+      await card.getByRole('button', { name: 'Start' }).click();
+      await expect(page.getByRole('status')).toContainText('Started claude-code on CA-01.');
+
+      // Open Task page and verify live output + Stop button.
+      await card.getByRole('link', { name: /CA-01/ }).click();
+      await expect(page.getByRole('heading', { level: 2, name: 'CLI runs' })).toBeVisible();
+      await expect(page.getByRole('log')).toContainText('E2E_AGENT_LIVE_OUTPUT');
+
+      await page.getByRole('button', { name: 'Stop' }).click();
+      await expect(page.getByRole('status')).toContainText('Stopped run');
+      await expect(page.locator('.task-runs-section .chip')).toHaveText('stopped');
+    } finally {
+      await server.close();
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
 });
