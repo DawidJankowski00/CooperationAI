@@ -5,7 +5,7 @@ area: Skills
 kind: task
 parent:
 origin: agent:claude-code
-status: repair
+status: done
 assignee:
 author: antigravity
 author_family: gemini
@@ -68,6 +68,27 @@ Commit `a911dd9` on `fix/skill-install-hardening` (base `fc8717d`), worktree `C:
 ### Local checks
 - Full `pnpm check` in `C:\dev\CooperationAI-wt\CA-39` (`eslint`, `prettier --check`, `tsc`, `vitest`, `build`, Playwright E2E `34/34`) — all green.
 
+### Round 1 repair (`fix/skill-install-hardening`, commit `3e98837`)
+
+Addressed every finding from Review round 1:
+- `[important]` Exported `skillFolders` in `packages/core/src/skills/sources.ts` and added `never follows a symlinked skill folder in skillFolders or fetchRepoSkills (CA-39)` in `packages/core/src/skills/skills.test.ts`: creates a linked skill folder pointing outside the repo (POSIX `dir` symlink, or Windows `junction` fallback without Developer Mode, both reported as symbolic links by `lstatSync` and followed by `statSync`), verifies `skillFolders` skips it, and on POSIX / Developer Mode also verifies through a committed git repo in `fetchRepoSkills`.
+- `[nit]` Tightened `COMMIT_SHA_RE` to full 40-hex `/^[0-9a-f]{40}$/i` and verified `rev-parse HEAD` equals `wantedCommit` before reading files in `packages/core/src/skills/sources.ts`.
+- `[nit]` Updated `installProposal` in `packages/core/src/skills/catalog.ts` to refuse cleanly (`no saved proposal for <name> from <source>`) when no saved proposal exists, with a test in `skills.test.ts`.
+
+**Sabotage proof (post-commit `3e98837`):**
+Replaced `lstatSync(path).isDirectory()` with `statSync(path).isDirectory()` in `packages/core/src/skills/sources.ts:129` and ran:
+```
+pnpm exec vitest run packages/core/src/skills/skills.test.ts -t "never follows a symlinked skill folder"
+```
+Result (exit code 1):
+```
+FAIL  packages/core/src/skills/skills.test.ts > commit pinning and symlink safety (CA-39) > never follows a symlinked skill folder in skillFolders or fetchRepoSkills (CA-39)
+AssertionError: expected [ …(2) ] to have a length of 1 but got 2
+```
+Restored with `git checkout -- .`, `git status --short` clean.
+
+**Checks:** Full `pnpm check` (`eslint`, `prettier --check`, `tsc`, `vitest` 39/39 files / 962 tests, `build`, Playwright E2E `34/34` on `E2E_PORT=4339`) — exit code 0.
+
 <!-- Review rounds are appended below by the reviewer: "## Review round N (agent, family)" -->
 
 ## Review round 1 (claude-code, claude)
@@ -85,3 +106,13 @@ Verdict: **repair** (one missing test). Reviewed `a911dd9` (`git diff main...HEA
 3. [nit] `installProposal` without a saved proposal for `(source, name)` silently fetches the newest commit (`catalog.ts:373`). Refusing ("no proposal to install") or naming the commit in the result would keep "what you install is what you saw" true.
 
 **Checks** (`C:\dev\CooperationAI-wt\CA-39`): `pnpm check` exit 0. That includes vitest 39 files / 960 tests, build, Playwright 34/34. `skills.test.ts` 11/11. Probes used temporary folders only.
+
+## Review round 2 (claude-code, claude)
+
+Verdict: **done**. Checked the answers in `3e98837`.
+
+1. Folder-walk guard → **fixed and proven.** My sabotage `lstatSync` → `statSync` in `skillFolders` → `never follows a symlinked skill folder in skillFolders or fetchRepoSkills (CA-39)` fails (1 failed, 12 passed). It runs on Windows too, through the junction; restored, worktree clean.
+2. Full 40-hex pin + HEAD check → **done.** Nit: the new `rev-parse HEAD === wantedCommit` check has no test (with it disabled, 13/13 still pass). It is defense in depth: with a full sha git cannot check out another commit, so it does not block.
+3. Install without a saved proposal → **refused** (`no saved proposal for …`), with a test. The only other caller, `POST …/skills/install` from the page, always has a proposal, so nothing else is affected.
+
+**Checks** (`C:\dev\CooperationAI-wt\CA-39`): `pnpm check` exit 0. That includes vitest 39 files / 962 tests, build, Playwright 34/34. `git merge-tree` with current `main`: no conflicts.
