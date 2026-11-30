@@ -20,9 +20,7 @@ test.describe('Skills page (example data)', () => {
     await page.getByRole('button', { name: 'Install vite-turbo' }).click();
     await expect(page.getByRole('status')).toHaveText('Installed vite-turbo.');
     await expect(page.getByText('No proposals.')).toBeVisible();
-    await expect(
-      page.getByRole('region', { name: /Installed/ }).or(page.locator('#skills-installed')),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Installed (3)' })).toBeVisible();
     await expect(page.locator('li[data-skill="vite-turbo"]')).toContainText('has scripts');
   });
 
