@@ -18,7 +18,7 @@ estimate: 1.5d
 branch: feat/auto-dispatch
 worktree: C:\dev\CooperationAI-wt\CA-31
 round: 1
-merged:
+merged: 622851c
 issue:
 blocked_reason:
 ---
