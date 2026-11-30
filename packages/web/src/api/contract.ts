@@ -252,6 +252,20 @@ export interface RunsConfig {
   permissionFlags: Record<string, string[]>;
 }
 
+/** Auto-dispatch state (`GET /projects/:id/auto-dispatch`, CA-31). */
+export interface AutoDispatchStatus {
+  enabled: boolean;
+  /** Adapter ids auto-dispatch may start. */
+  agents: string[];
+  skippedAgents: { agentId: string; reason: string }[];
+  lastTick: {
+    at: string;
+    started: { taskId: string; agentId: string; family: string; role: Role; round: number }[];
+    waiting: { taskId: string; reason: string }[];
+    errors: { taskId: string; reason: string }[];
+  } | null;
+}
+
 /** Tokens a run reported (only from the tools' documented JSON output; CA-32). */
 export interface RunTokens {
   input: number;
@@ -399,6 +413,13 @@ export interface ApiClient {
   stopRun(projectId: string, runId: string): Promise<RunRecord>;
   /** Updates parallel run limit and/or per-agent permission flags in `.coop/config.json`. */
   setRunsConfig(projectId: string, change: Partial<RunsConfig>): Promise<RunsConfig>;
+  /** Auto-dispatch state (CA-31); null for an unknown project. */
+  getAutoDispatch(projectId: string): Promise<AutoDispatchStatus | null>;
+  /** Turns auto-dispatch on or off (pause / resume) and sets its agents (CA-31). */
+  setAutoDispatch(
+    projectId: string,
+    change: { enabled?: boolean; agents?: string[] },
+  ): Promise<AutoDispatchStatus>;
   /** Null when the project is not registered. */
   getSkills(projectId: string): Promise<SkillsSnapshot | null>;
   searchSkills(projectId: string): Promise<SkillSearchResult>;

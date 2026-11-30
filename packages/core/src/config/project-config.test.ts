@@ -46,6 +46,7 @@ describe('projectConfigSchema & parseProjectConfig', () => {
       runs: {
         maxParallel: 2,
         permissionFlags: {},
+        auto: { enabled: false, agents: [] },
       },
       trustedSkillSources: [...DEFAULT_TRUSTED_SKILL_SOURCES],
       port: 4747,

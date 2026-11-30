@@ -33,6 +33,7 @@ import {
   type ProjectStoreOptions,
   type ServerProject,
 } from './project-store.js';
+import { AutoDispatcher } from './dispatch/index.js';
 import { RunManager, updateRunsConfig, type RunManagerOptions } from './runs/index.js';
 import {
   extractToken,
@@ -59,6 +60,8 @@ export interface ServerOptions extends ProjectStoreOptions {
   ghEnv?: NodeJS.ProcessEnv;
   /** Test override for the periodic issue import interval in milliseconds (only used when `autoImportMinutes > 0`). */
   issuePollIntervalMs?: number;
+  /** How often auto-dispatch looks for work (default 5000 ms; 0 = only on settings changes; CA-31). */
+  autoDispatchIntervalMs?: number;
   /** Options for the headless CLI agent run manager (CA-30). */
   runs?: RunManagerOptions;
   /** Clock function for deterministic tests. */
@@ -180,6 +183,18 @@ const runsSettingsBody = z
     message: 'Say maxParallel or permissionFlags.',
   });
 
+const autoDispatchBody = z
+  .object({
+    enabled: z.boolean().optional(),
+    agents: z
+      .array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/i))
+      .max(16)
+      .optional(),
+  })
+  .refine((b) => b.enabled !== undefined || b.agents !== undefined, {
+    message: 'Say enabled or agents.',
+  });
+
 function defaultWebDistDir(): string | null {
   const here = dirname(fileURLToPath(import.meta.url));
   const candidate = resolve(here, '../../web/dist');
@@ -219,6 +234,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
     ...(options.runs ?? {}),
     ...(options.now && !options.runs?.now ? { now: options.now } : {}),
   });
+  const autoDispatch = new AutoDispatcher(store, runs, { now });
   const app = Fastify({ logger: false, forceCloseConnections: true });
   let boundPort: number | undefined;
   let closed = false;
@@ -469,6 +485,36 @@ export function createServer(options: ServerOptions = {}): CoopServer {
       });
       hub.emit(project.id, 'config_changed', { projectId: project.id, at: now().toISOString() });
       return { runs: updated };
+    },
+  );
+
+  // Auto-dispatch (CA-31): status, and on/off (pause / resume) with its agents.
+  app.get<{ Params: { id: string } }>(
+    '/api/v1/projects/:id/auto-dispatch',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      return autoDispatch.status(project);
+    },
+  );
+
+  app.put<{ Params: { id: string } }>(
+    '/api/v1/projects/:id/settings/auto-dispatch',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(autoDispatchBody, request.body);
+      await updateRunsConfig(project.root, {
+        auto: {
+          ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
+          ...(body.agents !== undefined ? { agents: body.agents } : {}),
+        },
+      });
+      hub.emit(project.id, 'config_changed', { projectId: project.id, at: now().toISOString() });
+      const fresh = (await store.getProject(project.id)) ?? project;
+      // Resuming looks for work at once instead of waiting for the next round.
+      if (fresh.config.runs.auto.enabled) await autoDispatch.tick(fresh);
+      return autoDispatch.status(fresh);
     },
   );
 
@@ -1168,6 +1214,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
           boundPort = actualPort;
           await startPeriodicIssueImport();
           startIssueSync();
+          autoDispatch.startTimer(options.autoDispatchIntervalMs ?? 5000);
           return {
             port: actualPort,
             url: `http://${LOOPBACK_HOST}:${actualPort}`,
@@ -1187,6 +1234,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
         clearInterval(issueTimers.pop());
       }
       await Promise.allSettled([...inFlightImports]);
+      await autoDispatch.stop();
       await runs.stopAll();
       hub.close();
       await app.close();

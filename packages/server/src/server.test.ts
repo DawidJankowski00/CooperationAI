@@ -1133,7 +1133,11 @@ describe('Headless CLI agent runs endpoints (CA-30)', () => {
     });
     expect(settingsRes.status).toBe(200);
     expect(JSON.parse(settingsRes.body)).toEqual({
-      runs: { maxParallel: 3, permissionFlags: { 'claude-code': ['--custom-flag'] } },
+      runs: {
+        maxParallel: 3,
+        permissionFlags: { 'claude-code': ['--custom-flag'] },
+        auto: { enabled: false, agents: [] },
+      },
     });
 
     // Start run -> 201.

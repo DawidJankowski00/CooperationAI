@@ -15,6 +15,7 @@ import {
   type ProjectAbout,
   type RunHistory,
   type RunRecord,
+  type AutoDispatchStatus,
   type RunsConfig,
   type TaskDetailSnapshot,
 } from './contract.js';
@@ -707,6 +708,9 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
   const runsConfigByProject = new Map<string, RunsConfig>(
     projects.map((p) => [p.id, { maxParallel: 2, permissionFlags: {} }]),
   );
+  const autoByProject = new Map<string, AutoDispatchStatus>(
+    projects.map((p) => [p.id, { enabled: false, agents: [], skippedAgents: [], lastTick: null }]),
+  );
   let nextMockId = 10;
   let nextRunSeq = 1;
 
@@ -1239,6 +1243,26 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
         maxParallel: next.maxParallel,
         permissionFlags: { ...next.permissionFlags },
       });
+    },
+    getAutoDispatch: (projectId) => {
+      const auto = autoByProject.get(projectId);
+      return Promise.resolve(auto ? structuredClone(auto) : null);
+    },
+    setAutoDispatch: (projectId, change) => {
+      const auto = autoByProject.get(projectId);
+      if (!auto) return Promise.reject(new ApiError('Project not found.', 404));
+      if (change.agents !== undefined) auto.agents = [...new Set(change.agents)].sort();
+      if (change.enabled !== undefined) auto.enabled = change.enabled;
+      // The example data has nothing ready that the mock could start; it says why.
+      if (auto.enabled) {
+        auto.lastTick = {
+          at: new Date().toISOString(),
+          started: [],
+          waiting: [{ taskId: 'CA-05', reason: 'its files overlap CA-04' }],
+          errors: [],
+        };
+      }
+      return Promise.resolve(structuredClone(auto));
     },
     subscribeEvents: () => () => undefined,
   };

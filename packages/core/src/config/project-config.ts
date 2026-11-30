@@ -33,6 +33,16 @@ export const issuesConfigSchema = z.object({
 export const runsConfigSchema = z.object({
   maxParallel: z.number().int().min(1).max(16).default(2),
   permissionFlags: z.record(z.string(), z.array(z.string().min(1))).default({}),
+  /**
+   * Auto-dispatch (main plan §13, CA-31), off by default: ready tasks, reviews and repairs start
+   * by themselves on the listed agents (adapter ids) while `enabled` is true.
+   */
+  auto: z
+    .object({
+      enabled: z.boolean().default(false),
+      agents: z.array(z.string().min(1)).default([]),
+    })
+    .default({ enabled: false, agents: [] }),
 });
 
 export const projectConfigSchema = z.looseObject({
@@ -60,6 +70,7 @@ export const projectConfigSchema = z.looseObject({
   runs: runsConfigSchema.default({
     maxParallel: 2,
     permissionFlags: {},
+    auto: { enabled: false, agents: [] },
   }),
   trustedSkillSources: z.array(z.string().min(1)).default([...DEFAULT_TRUSTED_SKILL_SOURCES]),
   port: z.number().int().min(1024).max(65535).default(4747),
