@@ -11,7 +11,6 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { NEVER_BREAK } from '@cooperationai/core';
 import { ADAPTERS, antigravity, claudeCode, codex } from '../adapters.js';
 import {
   formatSkillsReport,
