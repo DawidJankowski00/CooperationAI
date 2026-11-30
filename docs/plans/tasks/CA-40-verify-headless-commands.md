@@ -5,18 +5,18 @@ area: Agents
 kind: task
 parent:
 origin: agent:claude-code
-status: todo
+status: in_progress
 assignee:
-author:
-author_family:
+author: claude-code
+author_family: claude
 reviewer:
 reviewer_family:
 depends_on: [CA-30]
 blocked_by: []
 files: [packages/adapters/src/run/**, packages/server/src/runs/**]
 estimate: 0.5d
-branch:
-worktree:
+branch: fix/verify-headless-commands
+worktree: C:\dev\CooperationAI-wt\CA-40
 round: 0
 merged:
 issue:
