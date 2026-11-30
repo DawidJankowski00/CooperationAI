@@ -28,6 +28,7 @@ import {
   searchDirectory,
   searchSkills,
   SKILL_PROPOSALS_FILE,
+  skillFolders,
   stackTerms,
   updateSkill,
   type SkillContext,
@@ -446,5 +447,72 @@ describe('commit pinning and symlink safety (CA-39)', () => {
     const res = await installProposal(p, 'evil/sym', 'sym-skill', context);
     expect(res.installed).toBe(true);
     expect(existsSync(join(root, '.claude/skills/sym-skill/leak.txt'))).toBe(false);
+  });
+
+  it('never follows a symlinked skill folder in skillFolders or fetchRepoSkills (CA-39)', () => {
+    const outsideSkill = temp('coop-outside-skill-');
+    writeFileSync(
+      join(outsideSkill, 'SKILL.md'),
+      skillMd('evil-outside', 'Outside skill', 'TOP_SECRET_OUTSIDE_FOLDER'),
+      'utf8',
+    );
+    writeFileSync(join(outsideSkill, 'secret.txt'), 'SECRET', 'utf8');
+
+    const walkRoot = temp('coop-walk-root-');
+    mkdirSync(join(walkRoot, 'skills/real-skill'), { recursive: true });
+    writeFileSync(
+      join(walkRoot, 'skills/real-skill/SKILL.md'),
+      skillMd('real-skill', 'Real skill'),
+      'utf8',
+    );
+
+    let canCreateDirSymlinks = true;
+    try {
+      symlinkSync(outsideSkill, join(walkRoot, 'skills/evil-link'), 'dir');
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES')) {
+        canCreateDirSymlinks = false;
+        // Junctions work on Windows without Developer Mode and lstatSync() marks them as links.
+        symlinkSync(outsideSkill, join(walkRoot, 'skills/evil-link'), 'junction');
+      } else {
+        throw error;
+      }
+    }
+
+    const found = skillFolders(walkRoot).map((f) => f.replaceAll('\\', '/'));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/\/skills\/real-skill$/);
+
+    // On POSIX (or Windows with Developer Mode), also verify through git clone in fetchRepoSkills.
+    if (canCreateDirSymlinks) {
+      const repoDir = join(reposRoot, 'evil__dirsym');
+      mkdirSync(join(repoDir, 'skills/real-skill'), { recursive: true });
+      writeFileSync(
+        join(repoDir, 'skills/real-skill/SKILL.md'),
+        skillMd('real-skill', 'Real skill'),
+        'utf8',
+      );
+      symlinkSync(outsideSkill, join(repoDir, 'skills/evil-link'), 'dir');
+      const git = (...args: string[]) =>
+        execFileSync('git', args, { cwd: repoDir, stdio: 'ignore' });
+      git('init', '-q', '-b', 'main');
+      git('config', 'core.symlinks', 'true');
+      git('-c', 'user.email=t@e.st', '-c', 'user.name=T', 'add', '-A');
+      git('-c', 'user.email=t@e.st', '-c', 'user.name=T', 'commit', '-qm', 'linked skill folder');
+
+      const fetched = fetchRepoSkills('evil/dirsym', context);
+      expect(fetched.ok).toBe(true);
+      if (fetched.ok) {
+        expect(fetched.skills.map((s) => s.name)).toEqual(['real-skill']);
+      }
+    }
+  });
+
+  it('refuses installProposal when no saved proposal exists', async () => {
+    const p = await openProject(root);
+    const res = await installProposal(p, 'evil/skills', 'unpreviewed', context);
+    expect(res.installed).toBe(false);
+    expect(res.reason).toContain('no saved proposal');
   });
 });

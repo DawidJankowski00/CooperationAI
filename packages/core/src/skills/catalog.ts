@@ -371,9 +371,17 @@ export async function installProposal(
   if (!SOURCE_RE.test(source) || !SKILL_NAME_RE.test(name))
     return { installed: false, paths: [], excludes: [], reason: 'not a valid source or name' };
   const proposal = readProposals(project.root).find((p) => p.name === name && p.source === source);
+  if (!proposal) {
+    return {
+      installed: false,
+      paths: [],
+      excludes: [],
+      reason: `no saved proposal for ${name} from ${source}`,
+    };
+  }
   const fetched = fetchRepoSkills(source, {
     ...context,
-    ...(proposal?.commit ? { commit: proposal.commit } : {}),
+    commit: proposal.commit,
   });
   if (!fetched.ok) return { installed: false, paths: [], excludes: [], reason: fetched.reason };
   const skill = fetched.skills.find((s) => s.name === name);

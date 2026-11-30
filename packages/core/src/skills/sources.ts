@@ -9,7 +9,7 @@ import { readSkillFiles, skillFrontMatter } from './files.js';
 export const SOURCE_RE = /^[A-Za-z0-9][\w.-]{0,99}\/[A-Za-z0-9][\w.-]{0,99}$/;
 /** A skill (folder) name. */
 export const SKILL_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
-const COMMIT_SHA_RE = /^[0-9a-f]{7,40}$/i;
+const COMMIT_SHA_RE = /^[0-9a-f]{40}$/i;
 
 export interface SkillSourceOptions {
   /** Base URL of the skills directory (default `https://skills.sh`, or `SKILLS_API_URL`). */
@@ -99,7 +99,7 @@ export function skillHasScripts(files: ReadonlyMap<string, string>): boolean {
 }
 
 /** The folders holding a regular `SKILL.md` up to three levels deep, never following symlinks. */
-function skillFolders(root: string): string[] {
+export function skillFolders(root: string): string[] {
   const found: string[] = [];
   const hasRegularSkillMd = (dir: string): boolean => {
     const file = join(dir, 'SKILL.md');
@@ -226,6 +226,12 @@ export function fetchRepoSkills(
       );
     }
     const commit = git(repo, 'rev-parse', 'HEAD');
+    if (wantedCommit && commit.toLowerCase() !== wantedCommit.toLowerCase()) {
+      return {
+        ok: false,
+        reason: `commit ${wantedCommit} is no longer available in ${source}`,
+      };
+    }
     const skills = skillFolders(repo).map((folder) => {
       const skippedLinks: string[] = [];
       const files = readSkillFiles(folder, skippedLinks);
