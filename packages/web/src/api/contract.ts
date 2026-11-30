@@ -5,6 +5,8 @@ import type {
   GraphProblem,
   OwnerQuestion,
   Progress,
+  PromptLanguage,
+  Role,
   Task,
   TaskFileProblem,
   TaskKind,
@@ -225,6 +227,51 @@ export interface InboxSnapshot {
 
 export type InboxAction = 'accept' | 'reject' | 'seen';
 
+export type RunStatus = 'running' | 'succeeded' | 'failed' | 'stopped';
+
+export interface RunRecord {
+  id: string;
+  projectId: string;
+  taskId: string;
+  agentId: string;
+  family: string;
+  role: Role;
+  command: string;
+  args: string[];
+  cwd: string;
+  pid: number | null;
+  status: RunStatus;
+  startedAt: string;
+  finishedAt: string | null;
+  exitCode: number | null;
+  logFile: string;
+}
+
+export interface RunsConfig {
+  maxParallel: number;
+  permissionFlags: Record<string, string[]>;
+}
+
+export interface RunsSnapshot {
+  runs: RunRecord[];
+  config: RunsConfig;
+}
+
+export interface RunLogResponse {
+  id: string;
+  status: RunStatus;
+  output: string;
+}
+
+export interface StartRunPayload {
+  taskId: string;
+  agentId: string;
+  family?: string;
+  role: Role;
+  language?: PromptLanguage;
+  prompt?: string;
+}
+
 export interface ApiClient {
   listProjects(): Promise<ProjectSummary[]>;
   /** Null when the project is not registered. */
@@ -264,6 +311,16 @@ export interface ApiClient {
     projectId: string,
     change: Partial<AgentTaskApprovalSettings>,
   ): Promise<AgentTaskApprovalSettings>;
+  /** Lists recorded CLI runs and runs settings for a project (optionally filtered by task). */
+  getRuns(projectId: string, taskId?: string): Promise<RunsSnapshot | null>;
+  /** Reads the live or completed output log of a CLI run. */
+  getRunLog(projectId: string, runId: string): Promise<RunLogResponse | null>;
+  /** Starts a headless CLI agent run for a task. */
+  startRun(projectId: string, payload: StartRunPayload): Promise<RunRecord>;
+  /** Stops an active CLI agent run and its child process tree. */
+  stopRun(projectId: string, runId: string): Promise<RunRecord>;
+  /** Updates parallel run limit and/or per-agent permission flags in `.coop/config.json`. */
+  setRunsConfig(projectId: string, change: Partial<RunsConfig>): Promise<RunsConfig>;
   /** Subscribes to live server-sent events for a project; returns an unsubscribe function. */
   subscribeEvents(
     projectId: string,

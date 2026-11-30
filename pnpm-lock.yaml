@@ -253,6 +253,9 @@ importers:
 
   packages/server:
     dependencies:
+      '@cooperationai/adapters':
+        specifier: workspace:*
+        version: link:../adapters
       '@cooperationai/core':
         specifier: workspace:*
         version: link:../core

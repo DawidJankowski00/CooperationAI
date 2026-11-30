@@ -1072,3 +1072,122 @@ describe('closing GitHub issues of merged tasks (CA-19)', () => {
     expect(gh.issue()?.state).toBe('OPEN');
   });
 });
+
+describe('Headless CLI agent runs endpoints (CA-30)', () => {
+  it('starts, streams logs, updates settings, enforces token (401), and stops a fake CLI agent', async () => {
+    const fakeAgent = join(tempRoot, 'fake-cli-agent.mjs');
+    write(
+      tempRoot,
+      'fake-cli-agent.mjs',
+      [
+        'console.log("FAKE_AGENT_STARTED " + JSON.stringify(process.argv.slice(2)));',
+        'setInterval(() => {}, 1000);',
+      ].join('\n'),
+    );
+
+    const server = createServer({
+      port: 0,
+      registry: registryOpts(),
+      webDistDir,
+      runs: {
+        commandOverrides: {
+          'claude-code': { command: process.execPath, prependArgs: [fakeAgent] },
+        },
+      },
+    });
+    servers.push(server);
+    const { port, token } = await server.start();
+    const authHeaders = { 'content-type': 'application/json', 'x-coop-token': token };
+
+    // 401 without token on start and settings.
+    const unauthStart = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/runs',
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ taskId: 'CA-01', agentId: 'claude-code', role: 'author' }),
+    });
+    expect(unauthStart.status).toBe(401);
+
+    const unauthSettings = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/settings/runs',
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ maxParallel: 3 }),
+    });
+    expect(unauthSettings.status).toBe(401);
+
+    // Update settings (maxParallel + permissionFlags).
+    const settingsRes = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/settings/runs',
+      method: 'PUT',
+      headers: authHeaders,
+      body: JSON.stringify({
+        maxParallel: 3,
+        permissionFlags: { 'claude-code': ['--custom-flag'] },
+      }),
+    });
+    expect(settingsRes.status).toBe(200);
+    expect(JSON.parse(settingsRes.body)).toEqual({
+      runs: { maxParallel: 3, permissionFlags: { 'claude-code': ['--custom-flag'] } },
+    });
+
+    // Start run -> 201.
+    const started = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/runs',
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        taskId: 'CA-01',
+        agentId: 'claude-code',
+        role: 'author',
+        prompt: 'Hello fake agent',
+      }),
+    });
+    expect(started.status).toBe(201);
+    const run = JSON.parse(started.body) as { id: string; status: string };
+    expect(run.status).toBe('running');
+
+    // Wait until output appears in GET /runs/:runId/log.
+    let output = '';
+    for (let i = 0; i < 60; i++) {
+      const logRes = await rawHttp({
+        port,
+        path: `/api/v1/projects/demo/runs/${run.id}/log`,
+      });
+      expect(logRes.status).toBe(200);
+      output = (JSON.parse(logRes.body) as { output: string }).output;
+      if (output.includes('FAKE_AGENT_STARTED')) break;
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    expect(output).toContain('FAKE_AGENT_STARTED');
+    expect(output).toContain('--custom-flag');
+
+    // List runs filtered by taskId.
+    const listRes = await rawHttp({
+      port,
+      path: '/api/v1/projects/demo/runs?taskId=CA-01',
+    });
+    expect(listRes.status).toBe(200);
+    const listed = JSON.parse(listRes.body) as {
+      runs: { id: string }[];
+      config: { maxParallel: number };
+    };
+    expect(listed.runs.some((r) => r.id === run.id)).toBe(true);
+    expect(listed.config.maxParallel).toBe(3);
+
+    // Stop run -> 200 and status stopped.
+    const stopped = await rawHttp({
+      port,
+      path: `/api/v1/projects/demo/runs/${run.id}/stop`,
+      method: 'POST',
+      headers: authHeaders,
+      body: '{}',
+    });
+    expect(stopped.status).toBe(200);
+    expect((JSON.parse(stopped.body) as { status: string }).status).toBe('stopped');
+  });
+});

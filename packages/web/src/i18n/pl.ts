@@ -300,4 +300,27 @@ export const pl: Messages = {
   'plan.agent': 'Agent',
   'plan.promptLabel': 'Prompt dla agenta',
   'plan.writeGoal': 'Napisz cel, żeby dostać prompt.',
+
+  // Headless CLI runs (CA-30)
+  'runs.heading': 'Uruchomienia CLI',
+  'runs.start': 'Uruchom',
+  'runs.starting': 'Uruchamianie…',
+  'runs.stop': 'Zatrzymaj',
+  'runs.stopping': 'Zatrzymywanie…',
+  'runs.started': 'Uruchomiono {agent} dla {taskId}.',
+  'runs.stopped': 'Zatrzymano uruchomienie {id}.',
+  'runs.none': 'Brak zapisanych uruchomień CLI dla tego zadania.',
+  'runs.outputEmpty': 'Oczekiwanie na wyjście…',
+  'runs.logFile': 'Plik logu: {path}',
+  'runs.status.running': 'działa',
+  'runs.status.succeeded': 'zakończone',
+  'runs.status.failed': 'błąd',
+  'runs.status.stopped': 'zatrzymane',
+  'runs.settingsHeading': 'Ustawienia uruchomień CLI',
+  'runs.maxParallel': 'Limit równoległych uruchomień',
+  'runs.permissionFlags': 'Flagi uprawnień per agent (opcjonalne, domyślnie brak)',
+  'runs.permissionFlagsHint':
+    'Flagi rozdzielone spacją; zostaw puste, aby nie przekazywać żadnych.',
+  'runs.saveSettings': 'Zapisz ustawienia CLI',
+  'runs.settingsSaved': 'Zapisano ustawienia uruchomień CLI.',
 };

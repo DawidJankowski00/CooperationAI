@@ -296,6 +296,28 @@ export const en = {
   'plan.agent': 'Agent',
   'plan.promptLabel': 'Prompt for the agent',
   'plan.writeGoal': 'Write the goal to get the prompt.',
+
+  // Headless CLI runs (CA-30)
+  'runs.heading': 'CLI runs',
+  'runs.start': 'Start',
+  'runs.starting': 'Starting…',
+  'runs.stop': 'Stop',
+  'runs.stopping': 'Stopping…',
+  'runs.started': 'Started {agent} on {taskId}.',
+  'runs.stopped': 'Stopped run {id}.',
+  'runs.none': 'No CLI runs recorded for this task yet.',
+  'runs.outputEmpty': 'Waiting for output…',
+  'runs.logFile': 'Log file: {path}',
+  'runs.status.running': 'running',
+  'runs.status.succeeded': 'succeeded',
+  'runs.status.failed': 'failed',
+  'runs.status.stopped': 'stopped',
+  'runs.settingsHeading': 'CLI run settings',
+  'runs.maxParallel': 'Parallel run limit',
+  'runs.permissionFlags': 'Permission flags per agent (optional, empty by default)',
+  'runs.permissionFlagsHint': 'Space-separated flags; leave empty to pass none.',
+  'runs.saveSettings': 'Save CLI settings',
+  'runs.settingsSaved': 'CLI run settings saved.',
 } as const;
 
 export type MessageKey = keyof typeof en;

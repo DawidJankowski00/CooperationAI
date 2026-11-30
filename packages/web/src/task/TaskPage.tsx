@@ -1,7 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { rolePrompt, type Role, type TaskStatus } from '@cooperationai/core/browser';
-import { ApiError, type TaskDetailSnapshot } from '../api/contract.js';
+import {
+  ApiError,
+  type RunLogResponse,
+  type RunRecord,
+  type RunsSnapshot,
+  type TaskDetailSnapshot,
+} from '../api/contract.js';
 import { useApi, useLoad } from '../api/use-api.js';
 import { NotFound } from '../app/common.js';
 import { useI18n } from '../i18n/i18n.js';
@@ -39,7 +45,15 @@ export function TaskPage() {
   const loaded = useLoad(`task:${projectId}:${taskId}:${revision}`, () =>
     api.getTaskDetail(projectId, taskId),
   );
+  const loadedRuns = useLoad(`task-runs:${projectId}:${taskId}:${revision}`, () =>
+    api.getRuns(projectId, taskId),
+  );
   const [snapshot, setSnapshot] = useState<{ key: string; data: TaskDetailSnapshot } | null>(null);
+  const [runsSnapshot, setRunsSnapshot] = useState<{ key: string; data: RunsSnapshot } | null>(
+    null,
+  );
+  const [runLog, setRunLog] = useState<RunLogResponse | null>(null);
+  const [stoppingRun, setStoppingRun] = useState(false);
   const key = `${projectId}:${taskId}`;
 
   useEffect(() => {
@@ -49,6 +63,31 @@ export function TaskPage() {
       setReviewerFamilyInput(loaded.data.task.reviewer_family ?? '');
     }
   }, [loaded, key]);
+  useEffect(() => {
+    if (loadedRuns.state === 'ready' && loadedRuns.data) {
+      setRunsSnapshot({ key, data: loadedRuns.data });
+    }
+  }, [loadedRuns, key]);
+
+  const taskRuns: RunRecord[] = runsSnapshot?.key === key ? runsSnapshot.data.runs : [];
+  const latestRun = taskRuns[0] ?? null;
+
+  useEffect(() => {
+    if (!projectId || !latestRun) {
+      setRunLog(null);
+      return;
+    }
+    let cancelled = false;
+    void api
+      .getRunLog(projectId, latestRun.id)
+      .then((res) => {
+        if (!cancelled) setRunLog(res);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [api, projectId, latestRun?.id, revision]);
 
   const current = snapshot?.key === key ? snapshot.data : null;
 
@@ -166,6 +205,21 @@ export function TaskPage() {
       setStatusMessage(t('dispatch.promptCopied'));
     } catch {
       setActionError(t('about.copyFailed'));
+    }
+  };
+
+  const onStopRun = async (run: RunRecord) => {
+    setStoppingRun(true);
+    setActionError(null);
+    setStatusMessage(null);
+    try {
+      await api.stopRun(projectId, run.id);
+      setStatusMessage(t('runs.stopped', { id: run.id }));
+      setRevision((r) => r + 1);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setStoppingRun(false);
     }
   };
 
@@ -481,6 +535,40 @@ export function TaskPage() {
           </form>
         </section>
       )}
+
+      <section aria-labelledby="task-runs-heading" className="task-runs-section">
+        <h2 id="task-runs-heading">{t('runs.heading')}</h2>
+        {latestRun ? (
+          <div className="run-card" data-run-id={latestRun.id}>
+            <div className="run-card-head">
+              <div>
+                <strong>{latestRun.agentId}</strong>
+                {' · '}
+                <span>{t(`dispatch.role.${latestRun.role}`)}</span>
+                {' · '}
+                <span className={`chip status-${latestRun.status}`}>
+                  {t(`runs.status.${latestRun.status}`)}
+                </span>
+              </div>
+              {latestRun.status === 'running' && (
+                <button
+                  type="button"
+                  disabled={stoppingRun}
+                  onClick={() => void onStopRun(latestRun)}
+                >
+                  {stoppingRun ? t('runs.stopping') : t('runs.stop')}
+                </button>
+              )}
+            </div>
+            <p className="muted">{t('runs.logFile', { path: latestRun.logFile })}</p>
+            <pre className="run-output-log" role="log" aria-live="polite">
+              {runLog?.output || t('runs.outputEmpty')}
+            </pre>
+          </div>
+        ) : (
+          <p className="muted">{t('runs.none')}</p>
+        )}
+      </section>
 
       <section aria-labelledby="task-body-heading">
         <h2 id="task-body-heading">{t('task.bodyHeading')}</h2>

@@ -29,6 +29,12 @@ export const issuesConfigSchema = z.object({
   closeOnMerge: z.boolean().default(true),
 });
 
+/** Phase 2 CLI run settings (main plan §13, Q6: no auto-approve flags by default). */
+export const runsConfigSchema = z.object({
+  maxParallel: z.number().int().min(1).max(16).default(2),
+  permissionFlags: z.record(z.string(), z.array(z.string().min(1))).default({}),
+});
+
 export const projectConfigSchema = z.looseObject({
   prefix: z
     .string()
@@ -50,6 +56,10 @@ export const projectConfigSchema = z.looseObject({
     label: 'coop',
     autoImportMinutes: 0,
     closeOnMerge: true,
+  }),
+  runs: runsConfigSchema.default({
+    maxParallel: 2,
+    permissionFlags: {},
   }),
   trustedSkillSources: z.array(z.string().min(1)).default([...DEFAULT_TRUSTED_SKILL_SOURCES]),
   port: z.number().int().min(1024).max(65535).default(4747),

@@ -22,6 +22,7 @@ import {
   type ProjectStoreOptions,
   type ServerProject,
 } from './project-store.js';
+import { RunManager, updateRunsConfig, type RunManagerOptions } from './runs/index.js';
 import {
   extractToken,
   generateRunToken,
@@ -47,6 +48,8 @@ export interface ServerOptions extends ProjectStoreOptions {
   ghEnv?: NodeJS.ProcessEnv;
   /** Test override for the periodic issue import interval in milliseconds (only used when `autoImportMinutes > 0`). */
   issuePollIntervalMs?: number;
+  /** Options for the headless CLI agent run manager (CA-30). */
+  runs?: RunManagerOptions;
   /** Clock function for deterministic tests. */
   now?: () => Date;
 }
@@ -56,6 +59,7 @@ export interface CoopServer {
   token: string;
   store: ProjectStore;
   hub: LiveEventHub;
+  runs: RunManager;
   /** Starts listening on `127.0.0.1` only and returns the bound port and URL. */
   start(): Promise<{ port: number; url: string; token: string }>;
   /** Stops watchers, closes SSE streams, and shuts down Fastify. */
@@ -136,6 +140,24 @@ const importIssuesBody = z.object({
   issueNumber: z.number().int().positive().optional(),
 });
 
+const startRunBody = z.object({
+  taskId: z.string().min(1),
+  agentId: z.string().min(1),
+  family: z.string().min(1).optional(),
+  role: z.enum(['author', 'reviewer', 'repair']),
+  language: z.enum(['en', 'pl']).optional(),
+  prompt: z.string().min(1).optional(),
+});
+
+const runsSettingsBody = z
+  .object({
+    maxParallel: z.number().int().min(1).max(16).optional(),
+    permissionFlags: z.record(z.string(), z.array(z.string())).optional(),
+  })
+  .refine((b) => b.maxParallel !== undefined || b.permissionFlags !== undefined, {
+    message: 'Say maxParallel or permissionFlags.',
+  });
+
 function defaultWebDistDir(): string | null {
   const here = dirname(fileURLToPath(import.meta.url));
   const candidate = resolve(here, '../../web/dist');
@@ -171,6 +193,10 @@ export function createServer(options: ServerOptions = {}): CoopServer {
   const now = options.now ?? (() => new Date());
   const store = new ProjectStore(options);
   const hub = new LiveEventHub();
+  const runs = new RunManager(hub, {
+    ...(options.runs ?? {}),
+    ...(options.now && !options.runs?.now ? { now: options.now } : {}),
+  });
   const app = Fastify({ logger: false });
   let boundPort: number | undefined;
 
@@ -405,6 +431,72 @@ export function createServer(options: ServerOptions = {}): CoopServer {
       );
       hub.emit(project.id, 'config_changed', { projectId: project.id, at: now().toISOString() });
       return result;
+    },
+  );
+
+  app.put<{ Params: { id: string } }>(
+    '/api/v1/projects/:id/settings/runs',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(runsSettingsBody, request.body);
+      const updated = await updateRunsConfig(project.root, {
+        ...(body.maxParallel !== undefined ? { maxParallel: body.maxParallel } : {}),
+        ...(body.permissionFlags !== undefined ? { permissionFlags: body.permissionFlags } : {}),
+      });
+      hub.emit(project.id, 'config_changed', { projectId: project.id, at: now().toISOString() });
+      return { runs: updated };
+    },
+  );
+
+  app.get<{ Params: { id: string }; Querystring: { taskId?: string } }>(
+    '/api/v1/projects/:id/runs',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      return {
+        runs: runs.listRuns(project, request.query.taskId),
+        config: project.config.runs,
+      };
+    },
+  );
+
+  app.get<{ Params: { id: string; runId: string } }>(
+    '/api/v1/projects/:id/runs/:runId/log',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      return runs.readRunLog(project, request.params.runId);
+    },
+  );
+
+  app.post<{ Params: { id: string } }>('/api/v1/projects/:id/runs', async (request, reply) => {
+    const project = await requireProject(request.params.id, reply);
+    if (!project) return;
+    const body = parseBody(startRunBody, request.body);
+    const state = store.loadState(project);
+    const wanted = body.taskId.trim().toUpperCase();
+    const found = state.tasks.find((t) => t.task.id === wanted);
+    if (!found) {
+      throw new ServerActionError(404, `Task "${body.taskId}" not found.`);
+    }
+    const record = await runs.startRun(project, found.task, {
+      taskId: found.task.id,
+      agentId: body.agentId,
+      role: body.role,
+      ...(body.family ? { family: body.family } : {}),
+      ...(body.language ? { language: body.language } : {}),
+      ...(body.prompt ? { prompt: body.prompt } : {}),
+    });
+    return reply.code(201).send(record);
+  });
+
+  app.post<{ Params: { id: string; runId: string } }>(
+    '/api/v1/projects/:id/runs/:runId/stop',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      return runs.stopRun(project, request.params.runId);
     },
   );
 
@@ -903,6 +995,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
     token,
     store,
     hub,
+    runs,
     async start() {
       const attempts = preferredPort === 0 ? 1 : MAX_PORT_ATTEMPTS;
       for (let i = 0; i < attempts; i++) {
@@ -934,6 +1027,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
         clearInterval(issueTimers.pop());
       }
       await Promise.allSettled([...inFlightImports]);
+      await runs.stopAll();
       hub.close();
       await app.close();
     },

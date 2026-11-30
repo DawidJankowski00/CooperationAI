@@ -24,6 +24,10 @@ import {
   type ProjectAbout,
   type ProjectBoard,
   type ProjectSummary,
+  type RunLogResponse,
+  type RunRecord,
+  type RunsConfig,
+  type RunsSnapshot,
   type TaskDetailSnapshot,
 } from './contract.js';
 import { mockApi } from './mock.js';
@@ -280,6 +284,42 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         fetcher,
       );
       return result.agentTasks;
+    },
+    getRuns(projectId, taskId) {
+      const encoded = encodeURIComponent(projectId);
+      const query = taskId?.trim() ? `?taskId=${encodeURIComponent(taskId.trim())}` : '';
+      return getJson<RunsSnapshot>(`/projects/${encoded}/runs${query}`, fetcher);
+    },
+    getRunLog(projectId, runId) {
+      return getJson<RunLogResponse>(
+        `/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}/log`,
+        fetcher,
+      );
+    },
+    startRun(projectId, payload) {
+      return mutateJson<RunRecord>(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/runs`,
+        payload,
+        fetcher,
+      );
+    },
+    stopRun(projectId, runId) {
+      return mutateJson<RunRecord>(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}/stop`,
+        {},
+        fetcher,
+      );
+    },
+    async setRunsConfig(projectId, change) {
+      const result = await mutateJson<{ runs: RunsConfig }>(
+        'PUT',
+        `/projects/${encodeURIComponent(projectId)}/settings/runs`,
+        change,
+        fetcher,
+      );
+      return result.runs;
     },
     async getIssues(projectId, label): Promise<IssuesSnapshot | null> {
       const encoded = encodeURIComponent(projectId);
