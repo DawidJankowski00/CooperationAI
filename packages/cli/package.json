@@ -1,6 +1,6 @@
 {
   "name": "cooperationai",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local web app and CLI coordinating AI coding agents on one project",
   "type": "module",
   "engines": {

@@ -38,8 +38,8 @@ npm install -g cooperationai
 A package built with `pnpm release:pack` (or attached to a GitHub release) installs the same way:
 
 ```powershell
-npm install -g .\cooperationai-0.1.0.tgz
-npx -y --package .\cooperationai-0.1.0.tgz coop help
+npm install -g .\cooperationai-0.2.0.tgz
+npx -y --package .\cooperationai-0.2.0.tgz coop help
 ```
 
 With a file or a URL, `npx` needs `--package <file>` and the command name (`coop`).

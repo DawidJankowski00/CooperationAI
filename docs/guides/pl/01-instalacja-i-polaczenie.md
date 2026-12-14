@@ -38,8 +38,8 @@ npm install -g cooperationai
 Pakiet zbudowany przez `pnpm release:pack` (albo dołączony do wydania na GitHubie) instaluje się tak samo:
 
 ```powershell
-npm install -g .\cooperationai-0.1.0.tgz
-npx -y --package .\cooperationai-0.1.0.tgz coop help
+npm install -g .\cooperationai-0.2.0.tgz
+npx -y --package .\cooperationai-0.2.0.tgz coop help
 ```
 
 Z plikiem albo adresem URL `npx` potrzebuje `--package <plik>` i nazwy komendy (`coop`).
