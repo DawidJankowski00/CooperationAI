@@ -18,7 +18,7 @@ estimate: 1d
 branch: feat/owner-status-change
 worktree: C:\dev\CooperationAI-wt\CA-44
 round: 1
-merged:
+merged: db4b32d
 issue:
 blocked_reason:
 ---
