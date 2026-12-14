@@ -380,6 +380,8 @@ export interface ApiClient {
   releaseTask(projectId: string, taskId: string): Promise<void>;
   blockTask(projectId: string, taskId: string, reason: string): Promise<void>;
   unblockTask(projectId: string, taskId: string, to: TaskStatus): Promise<void>;
+  /** The owner sets a status directly (CA-44); the server applies the core rules. */
+  setTaskStatus(projectId: string, taskId: string, to: TaskStatus, reason?: string): Promise<void>;
   createTask(
     projectId: string,
     payload: CreateTaskPayload,

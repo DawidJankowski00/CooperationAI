@@ -25,6 +25,7 @@ import {
   readIssueCloseFailures,
   scopeChecklist,
   toolOf,
+  SETTABLE_STATUSES,
   type Actor,
 } from '@cooperationai/core';
 import { NotificationService, type NotificationServiceOptions } from './notify/service.js';
@@ -117,6 +118,11 @@ const blockBody = z.object({
 
 const unblockBody = z.object({
   to: z.enum(['todo', 'in_progress', 'review', 'repair', 'done']),
+});
+
+const statusBody = z.object({
+  to: z.enum(SETTABLE_STATUSES),
+  reason: z.string().max(500).optional(),
 });
 
 const reviewerFamilyBody = z.object({
@@ -755,6 +761,33 @@ export function createServer(options: ServerOptions = {}): CoopServer {
         project,
         request.params.taskId,
         { type: 'block', reason: body.reason },
+        { kind: 'owner' },
+        now(),
+      );
+      hub.emit(project.id, 'task_changed', {
+        projectId: project.id,
+        taskId: result.id,
+        at: now().toISOString(),
+      });
+      return result;
+    },
+  );
+
+  // The owner sets a status directly (CA-44); the core rules still apply.
+  app.post<{ Params: { id: string; taskId: string } }>(
+    '/api/v1/projects/:id/tasks/:taskId/status',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(statusBody, request.body);
+      const result = await store.performAction(
+        project,
+        request.params.taskId,
+        {
+          type: 'set_status',
+          to: body.to,
+          ...(body.reason?.trim() ? { reason: body.reason.trim() } : {}),
+        },
         { kind: 'owner' },
         now(),
       );

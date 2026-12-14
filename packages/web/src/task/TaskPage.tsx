@@ -1,6 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { rolePrompt, type Role, type TaskStatus } from '@cooperationai/core/browser';
+
+/** What the owner can set directly: the same list as the core's SETTABLE_STATUSES (CA-44). */
+const SETTABLE_STATUSES = ['todo', 'in_progress', 'review', 'repair', 'done'] as const;
+type SettableStatus = (typeof SETTABLE_STATUSES)[number];
 import {
   ApiError,
   type RunLogResponse,
@@ -29,6 +33,8 @@ export function TaskPage() {
   const [assigneeInput, setAssigneeInput] = useState('');
   const [reviewerFamilyInput, setReviewerFamilyInput] = useState('');
   const [blockReason, setBlockReason] = useState('');
+  const [newStatus, setNewStatus] = useState<SettableStatus | ''>('');
+  const [statusReason, setStatusReason] = useState('');
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editArea, setEditArea] = useState('');
@@ -235,6 +241,8 @@ export function TaskPage() {
     (task.status === 'review' && task.reviewer !== null);
   const canBlock = task.status !== 'blocked' && !task.merged;
   const canUnblock = task.status === 'blocked';
+  const canSetStatus = !task.merged && task.kind !== 'epic';
+  const statusOptions = SETTABLE_STATUSES.filter((s) => s !== task.status);
 
   return (
     <article className="task-page">
@@ -462,6 +470,52 @@ export function TaskPage() {
               </label>
               <button type="submit" disabled={busy || !blockReason.trim()}>
                 {t('task.action.block')}
+              </button>
+            </form>
+          )}
+
+          {canSetStatus && (
+            <form
+              className="inline-form"
+              data-set-status=""
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newStatus) return;
+                const to = newStatus;
+                void runAction(
+                  async () => {
+                    await api.setTaskStatus(projectId, task.id, to, statusReason);
+                    setNewStatus('');
+                    setStatusReason('');
+                  },
+                  t('task.statusChanged', { id: task.id, status: t(`task.statusOption.${to}`) }),
+                );
+              }}
+            >
+              <label className="field">
+                <span>{t('task.action.setStatusLabel')}</span>
+                <select
+                  value={newStatus}
+                  onChange={(e) => setNewStatus(e.target.value as SettableStatus | '')}
+                >
+                  <option value="">—</option>
+                  {statusOptions.map((s) => (
+                    <option key={s} value={s}>
+                      {t(`task.statusOption.${s}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>{t('task.action.setStatusReason')}</span>
+                <input
+                  type="text"
+                  value={statusReason}
+                  onChange={(e) => setStatusReason(e.target.value)}
+                />
+              </label>
+              <button type="submit" disabled={busy || !newStatus}>
+                {t('task.action.setStatus')}
               </button>
             </form>
           )}

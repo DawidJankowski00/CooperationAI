@@ -1007,6 +1007,31 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
       task.blocked_reason = reason;
       return Promise.resolve();
     },
+    // The same rules as the core's set_status, for the example data (CA-44).
+    setTaskStatus: (projectId, taskId, to: TaskStatus) => {
+      const { task } = findTask(projectId, taskId);
+      if (task.merged) return Promise.reject(new ApiError(`${task.id} is already merged.`, 409));
+      if (task.status === to)
+        return Promise.reject(new ApiError(`${task.id} is already ${to}.`, 409));
+      if ((to === 'in_progress' || to === 'review' || to === 'repair') && !task.author) {
+        return Promise.reject(
+          new ApiError(
+            `${task.id} has no author yet: assign it or let an agent take it first.`,
+            409,
+          ),
+        );
+      }
+      task.status = to;
+      task.state = to === 'todo' ? 'ready' : to;
+      task.blocked_reason = null;
+      if (to === 'todo') {
+        task.author = null;
+        task.author_family = null;
+        task.reviewer = null;
+        task.reviewer_family = null;
+      }
+      return Promise.resolve();
+    },
     unblockTask: (projectId, taskId, to: TaskStatus) => {
       const { task } = findTask(projectId, taskId);
       task.status = to;

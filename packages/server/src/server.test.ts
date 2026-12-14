@@ -1439,3 +1439,58 @@ describe('Run history endpoint (CA-32)', () => {
     expect(unknown.status).toBe(404);
   });
 });
+
+describe('owner status change (CA-44)', () => {
+  it('sets a status with the core rules, behind the token, and logs it with the reason', async () => {
+    makeTask('CA-05', {
+      status: 'done',
+      author: 'claude-code',
+      author_family: 'claude',
+      reviewer: 'antigravity',
+      reviewer_family: 'gemini',
+    });
+    const { port, token } = await startTestServer();
+    const url = `http://127.0.0.1:${port}/api/v1/projects/demo/tasks`;
+    const post = (id: string, body: unknown, withToken = true) =>
+      fetch(`${url}/${id}/status`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(withToken ? { 'x-coop-token': token } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+    const file = () => readFileSync(join(projectDir, '.coop/tasks/CA-05-task.md'), 'utf8');
+
+    expect((await post('CA-05', { to: 'repair' }, false)).status).toBe(401);
+    expect(file()).toMatch(/^status: done$/m);
+
+    const noAuthor = await post('CA-02', { to: 'review' });
+    expect(noAuthor.status).toBe(409);
+    expect(((await noAuthor.json()) as { error: string }).error).toContain('has no author yet');
+    expect((await post('CA-05', { to: 'blocked' })).status).toBe(400);
+
+    expect((await post('CA-05', { to: 'repair', reason: 'tests fail on Linux' })).status).toBe(200);
+    expect(file()).toMatch(/^status: repair$/m);
+    expect(file()).toMatch(/^author: claude-code$/m);
+
+    expect((await post('CA-05', { to: 'todo' })).status).toBe(200);
+    const after = file();
+    expect(after).toMatch(/^status: todo$/m);
+    expect(after).toMatch(/^author:\s*$/m);
+    expect(after).toMatch(/^reviewer:\s*$/m);
+
+    const events = readFileSync(join(projectDir, '.coop/events.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l) as { task_id: string; from: string; to: string; note: string });
+    expect(events.filter((e) => e.task_id === 'CA-05')).toEqual([
+      expect.objectContaining({
+        from: 'done',
+        to: 'repair',
+        note: 'set_status: tests fail on Linux',
+      }),
+      expect.objectContaining({ from: 'repair', to: 'todo', note: 'set_status' }),
+    ]);
+  });
+});

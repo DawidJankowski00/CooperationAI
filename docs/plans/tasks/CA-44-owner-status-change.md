@@ -5,7 +5,7 @@ area: Web app
 kind: task
 parent:
 origin: owner
-status: in_progress
+status: review
 assignee:
 author: claude-code
 author_family: claude
@@ -33,10 +33,10 @@ The owner can set a task's status on its page in one step (e.g. back to `todo`, 
 
 ## Scope
 
-- [ ] Core: owner action `set_status` (`todo`, `in_progress`, `review`, `repair`, `done`, optional reason). Refused for merged tasks, epics, the current status, and `in_progress`/`review`/`repair` without an author. Back to `todo` frees the task (author and reviewer cleared, as "release"); leaving `blocked` clears its reason. `blocked` stays with "Block" (needs a reason), `proposed` with "Accept"
-- [ ] Server: `POST /api/v1/projects/:id/tasks/:taskId/status` (`{ to, reason? }`), owner only, behind the per-run token; the event log notes the action and the reason; live update to open pages
-- [ ] Task page: "Change status" (select + optional reason + button), the server's refusal shown as is; PL and EN texts, accessible names
-- [ ] Tests: core rules, endpoint (token, refusals, event log), e2e on example data and live
+- [x] Core: owner action `set_status` (`todo`, `in_progress`, `review`, `repair`, `done`, optional reason). Refused for merged tasks, epics, the current status, and `in_progress`/`review`/`repair` without an author. Back to `todo` frees the task (author and reviewer cleared, as "release"); leaving `blocked` clears its reason. `blocked` stays with "Block" (needs a reason), `proposed` with "Accept"
+- [x] Server: `POST /api/v1/projects/:id/tasks/:taskId/status` (`{ to, reason? }`), owner only, behind the per-run token; the event log notes the action and the reason; live update to open pages
+- [x] Task page: "Change status" (select + optional reason + button), the server's refusal shown as is; PL and EN texts, accessible names
+- [x] Tests: core rules, endpoint (token, refusals, event log), e2e on example data and live — the live part is the endpoint test on a real server (`server.test.ts`); there is no live Playwright test for this form
 
 ## Definition of done (besides the common one)
 
@@ -45,6 +45,39 @@ The owner can set a task's status on its page in one step (e.g. back to `todo`, 
 
 ## Log (author)
 
-<!-- what was done (tick the scope items), decisions, sabotage proofs, local check results -->
+Branch `feat/owner-status-change`, worktree `C:\dev\CooperationAI-wt\CA-44`, base `737bb0f`.
+
+### Decisions
+- A new owner action **`set_status`** in the core state machine (`packages/core/src/tasks/state-machine.ts`), so the page, the server and any later CLI use one rule set:
+  - settable statuses: `todo`, `in_progress`, `review`, `repair`, `done` (`SETTABLE_STATUSES`). `blocked` stays with "Block" (it needs a reason), `proposed` with "Accept";
+  - refused for merged tasks, epics, the current status, and for agents (owner only);
+  - `in_progress`, `review` and `repair` need an author, otherwise the task would be "being written" by nobody;
+  - back to **`todo` frees the task** (author and reviewer cleared, as "release"), so it is ready again and not held by a claim;
+  - leaving `blocked` clears `blocked_reason`;
+  - `done` is allowed without a review: the owner decides. The change is in the event log, with the reason when one is given.
+- Server: `POST /api/v1/projects/:id/tasks/:taskId/status` (`{ to, reason? }`, `to` validated against `SETTABLE_STATUSES`), through `performAction` as owner. It goes through the global per-run token check, and open pages get `task_changed`. The event log note is `set_status: <reason>`, or `set_status` without one.
+- Task page: a "Change status" form among the owner actions (select without the current status, optional reason, button). The server's refusal is shown as is. Not shown for merged tasks and epics. PL and EN texts.
+- The example-data mock applies the same few rules by hand: its tasks are not core `Task` objects. The real rules are tested in the core and on the server.
+
+### Tests
+- `state-machine.test.ts`:
+  - `set_status` added to the table test (every status × allowed/refused, wrong actor, merged task);
+  - a new `set_status (owner, CA-44)` block: `todo` frees the task, other statuses keep the holders and clear a block reason, an author is needed for `in_progress`/`review`/`repair` (but not for `done`), refusals for the current status, `blocked`/`proposed`, epics and agents.
+- `server.test.ts` `owner status change (CA-44)`, on a live server with a temporary project:
+  - no token → 401, file unchanged;
+  - `review` on a task without an author → 409 with the reason;
+  - `blocked` → 400;
+  - `done` → `repair` with a reason, then `repair` → `todo`: the file changes, the author is kept for `repair`, and author and reviewer are cleared on `todo`;
+  - `events.jsonl` has both changes, the first with `set_status: tests fail on Linux`.
+- e2e `task-status.spec.ts` (example data): CA-03 to repair with a reason, then todo (the author disappears from the page), Polish labels; CA-05 to review is refused with the message.
+
+### Sabotage proofs (each restored, `cmp` identical)
+1. The "needs an author" rule disabled → `needs an author for in_progress, review and repair` and the endpoint test fail.
+2. A hole in the token check for `…/status` → the endpoint test fails (no 401).
+3. `todo` keeps the claim → `back to todo frees the task, as release does` and the endpoint test fail.
+4. The reason not written to the event log → the endpoint test fails.
+
+### Local checks
+`pnpm check` in the worktree: exit 0. lint ✔, format ✔, typecheck ✔, vitest 46 files / 1067 tests ✔, build ✔, Playwright 41/41 in 27.0 s.
 
 <!-- Review rounds are appended below by the reviewer: "## Review round N (agent, family)" -->

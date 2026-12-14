@@ -687,7 +687,10 @@ export class ProjectStore {
       task_id: task.id,
       from: result.from,
       to: task.status,
-      note: action.type,
+      note:
+        action.type === 'set_status' && action.reason?.trim()
+          ? `set_status: ${action.reason.trim()}`
+          : action.type,
     });
 
     return {
