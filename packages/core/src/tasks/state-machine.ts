@@ -16,7 +16,12 @@ export type TaskAction =
   | { type: 'release' }
   | { type: 'block'; reason: string }
   | { type: 'unblock'; to: Exclude<TaskStatus, 'proposed' | 'blocked'> }
-  | { type: 'merge'; sha: string };
+  | { type: 'merge'; sha: string }
+  | { type: 'set_status'; to: SettableStatus; reason?: string };
+
+/** Statuses the owner can set directly (CA-44); `blocked` needs "block", `proposed` "accept". */
+export const SETTABLE_STATUSES = ['todo', 'in_progress', 'review', 'repair', 'done'] as const;
+export type SettableStatus = (typeof SETTABLE_STATUSES)[number];
 
 export type ActionType = TaskAction['type'];
 
@@ -39,6 +44,10 @@ export const TRANSITIONS: Readonly<
   block: { from: ['proposed', 'todo', 'in_progress', 'review', 'repair', 'done'], by: 'owner' },
   unblock: { from: ['blocked'], by: 'owner' },
   merge: { from: ['done'], by: 'owner' },
+  set_status: {
+    from: ['proposed', 'todo', 'in_progress', 'review', 'repair', 'done', 'blocked'],
+    by: 'owner',
+  },
 };
 
 /**
@@ -135,6 +144,30 @@ export function transition(task: Task, action: TaskAction, actor: Actor): Transi
     case 'merge':
       if (!action.sha.trim()) return refuse('The merge needs the commit sha.');
       return { ok: true, changes: { merged: action.sha.trim() } };
+
+    case 'set_status': {
+      // The owner's direct change (CA-44). It keeps the file consistent with the other actions.
+      const to = action.to;
+      if (!(SETTABLE_STATUSES as readonly string[]).includes(to)) {
+        return refuse(`"${String(to)}" cannot be set directly; use block or accept.`);
+      }
+      if (to === task.status) return refuse(`${task.id} is already ${to}.`);
+      if ((to === 'in_progress' || to === 'review' || to === 'repair') && task.author === null) {
+        return refuse(`${task.id} has no author yet: assign it or let an agent take it first.`);
+      }
+      const changes: TaskChanges = { status: to };
+      if (task.status === 'blocked') changes.blocked_reason = null;
+      if (to === 'todo') {
+        // Back to the queue: nobody holds it any more (as "release").
+        Object.assign(changes, {
+          author: null,
+          author_family: null,
+          reviewer: null,
+          reviewer_family: null,
+        });
+      }
+      return { ok: true, changes };
+    }
   }
 }
 

@@ -53,6 +53,11 @@ const expected: {
   },
   { action: { type: 'unblock', to: 'todo' }, from: ['blocked'], actor: owner },
   { action: { type: 'merge', sha: 'abc1234' }, from: ['done'], actor: owner },
+  {
+    action: { type: 'set_status', to: 'done' },
+    from: ['proposed', 'todo', 'in_progress', 'review', 'repair', 'blocked'],
+    actor: owner,
+  },
 ];
 
 describe('status rules', () => {
@@ -230,4 +235,74 @@ describe('epics', () => {
         });
     });
   }
+});
+
+describe('set_status (owner, CA-44)', () => {
+  const held = {
+    author: 'claude-code',
+    author_family: 'claude',
+    reviewer: 'antigravity',
+    reviewer_family: 'gemini',
+  };
+
+  it('back to todo frees the task, as release does', () => {
+    expect(
+      transition(task({ ...held, status: 'review' }), { type: 'set_status', to: 'todo' }, owner),
+    ).toEqual({
+      ok: true,
+      changes: {
+        status: 'todo',
+        author: null,
+        author_family: null,
+        reviewer: null,
+        reviewer_family: null,
+      },
+    });
+  });
+
+  it('keeps who holds the task for the other statuses, and clears a block reason', () => {
+    expect(
+      transition(task({ ...held, status: 'done' }), { type: 'set_status', to: 'repair' }, owner),
+    ).toEqual({ ok: true, changes: { status: 'repair' } });
+    expect(
+      transition(
+        task({ ...held, status: 'blocked', blocked_reason: 'waits for Q2' }),
+        { type: 'set_status', to: 'review' },
+        owner,
+      ),
+    ).toEqual({ ok: true, changes: { status: 'review', blocked_reason: null } });
+  });
+
+  it('needs an author for in_progress, review and repair', () => {
+    for (const to of ['in_progress', 'review', 'repair'] as const) {
+      expect(transition(task({ status: 'todo' }), { type: 'set_status', to }, owner)).toEqual({
+        ok: false,
+        reason: 'CA-01 has no author yet: assign it or let an agent take it first.',
+      });
+    }
+    expect(transition(task({ status: 'todo' }), { type: 'set_status', to: 'done' }, owner).ok).toBe(
+      true,
+    );
+  });
+
+  it('refuses the current status, blocked and proposed, epics, and agents', () => {
+    expect(transition(task(), { type: 'set_status', to: 'todo' }, owner)).toEqual({
+      ok: false,
+      reason: 'CA-01 is already todo.',
+    });
+    for (const to of ['blocked', 'proposed']) {
+      const action = { type: 'set_status', to } as unknown as TaskAction;
+      expect(transition(task(), action, owner).ok).toBe(false);
+    }
+    expect(transition(task({ kind: 'epic' }), { type: 'set_status', to: 'done' }, owner).ok).toBe(
+      false,
+    );
+    expect(
+      transition(
+        task({ ...held, status: 'in_progress' }),
+        { type: 'set_status', to: 'review' },
+        claude,
+      ).ok,
+    ).toBe(false);
+  });
 });

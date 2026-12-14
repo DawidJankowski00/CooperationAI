@@ -237,6 +237,14 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         fetcher,
       );
     },
+    async setTaskStatus(projectId, taskId, to, reason) {
+      await mutateJson(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/status`,
+        reason?.trim() ? { to, reason: reason.trim() } : { to },
+        fetcher,
+      );
+    },
     async unblockTask(projectId, taskId, to) {
       await mutateJson(
         'POST',
