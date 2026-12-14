@@ -69,3 +69,7 @@ MVP complete (including Phase 2 automation: CLI runs, run history, auto-dispatch
 - Tasks and workflow: [docs/plans/tasks/](docs/plans/tasks/README.md)
 - Rules for agents working on this repository: [AGENTS.md](AGENTS.md)
 - Windows end-to-end release checklist: [docs/quality/mvp-e2e-checklist.md](docs/quality/mvp-e2e-checklist.md)
+
+## License
+
+[MIT](LICENSE) © 2026 Dawid Jankowski

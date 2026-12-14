@@ -24,6 +24,8 @@ export function checkReleaseFolder(dir: string): string[] {
   }
   if (pkg['name'] !== 'cooperationai') problems.push('package name is not "cooperationai"');
   if (pkg['private'] === true) problems.push('package is private');
+  if (typeof pkg['license'] !== 'string' || !pkg['license']) problems.push('license is missing');
+  if (!existsSync(join(dir, 'LICENSE'))) problems.push('LICENSE file is missing');
   for (const field of DEP_FIELDS) {
     const deps = pkg[field];
     if (!deps || typeof deps !== 'object') continue;

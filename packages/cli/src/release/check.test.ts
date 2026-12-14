@@ -19,12 +19,14 @@ function goodRelease(pkg: Record<string, unknown> = {}) {
       name: 'cooperationai',
       version: '0.1.0',
       type: 'module',
+      license: 'MIT',
       bin: { coop: 'bin.js', cooperationai: 'bin.js' },
       dependencies: { fastify: '^5.12.8', zod: '^4.6.7' },
       ...pkg,
     }),
   );
   write('bin.js', '#!/usr/bin/env node\nimport { z } from "zod";\n');
+  write('LICENSE', 'MIT License\n');
   write('web/index.html', '<!doctype html><title>CooperationAI</title>');
   for (const skill of RELEASE_SKILLS)
     write(`skills/${skill}/SKILL.md`, `---\nname: ${skill}\n---\n`);
@@ -63,6 +65,12 @@ describe('release folder check (CA-41)', () => {
       'web/index.html is missing',
       'skills/coop-plan/SKILL.md is missing',
     ]);
+  });
+
+  it('refuses a release without a license', () => {
+    goodRelease({ license: undefined });
+    rmSync(join(dir, 'LICENSE'));
+    expect(checkReleaseFolder(dir)).toEqual(['license is missing', 'LICENSE file is missing']);
   });
 
   it('refuses a bin.js that still imports workspace packages, lacks the shebang, or is missing', () => {

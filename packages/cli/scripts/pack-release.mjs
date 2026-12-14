@@ -80,6 +80,7 @@ for (const name of readdirSync(skillsDir)) {
     cpSync(join(skillsDir, name), join(out, 'skills', name), { recursive: true });
 }
 cpSync(join(repoRoot, 'README.md'), join(out, 'README.md'));
+cpSync(join(repoRoot, 'LICENSE'), join(out, 'LICENSE'));
 
 writeFileSync(
   join(out, 'package.json'),
@@ -88,10 +89,11 @@ writeFileSync(
       name: cliPkg.name,
       version: cliPkg.version,
       description: cliPkg.description,
+      license: cliPkg.license,
       type: 'module',
       engines: cliPkg.engines,
       bin: { coop: 'bin.js', cooperationai: 'bin.js' },
-      files: ['bin.js', 'web', 'skills', 'README.md'],
+      files: ['bin.js', 'web', 'skills', 'README.md', 'LICENSE'],
       repository: { type: 'git', url: 'git+https://github.com/DawidJankowski00/CooperationAI.git' },
       dependencies,
     },
