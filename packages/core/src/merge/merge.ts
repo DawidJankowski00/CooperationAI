@@ -8,6 +8,7 @@ import { loadProjectState, type Project } from '../project/project.js';
 import { updateTaskFile } from '../tasks/files.js';
 import { isMerged } from '../tasks/schema.js';
 import { applyChanges } from '../tasks/state-machine.js';
+import { removeFolder } from '../worktrees/manage.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -153,6 +154,12 @@ async function removeRegisteredWorktree(
   const res = await runGit(repoRoot, ['worktree', 'remove', absWt]);
   await runGit(repoRoot, ['worktree', 'prune']);
   if (res.ok || !existsSync(absWt)) {
+    // Git for Windows leaves the folders of node_modules behind (it does not enter junctions).
+    try {
+      if (existsSync(absWt)) await removeFolder(absWt);
+    } catch {
+      return { removed: true, note: `git removed the worktree, but the folder is left: ${absWt}` };
+    }
     return { removed: true };
   }
   return {

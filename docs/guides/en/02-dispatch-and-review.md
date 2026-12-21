@@ -25,6 +25,10 @@
 
    This creates `<repo>-wt\CA-07` on a new `<type>/<name>` branch with agent stubs, MCP configs and skills excluded from git. Agents work only in the task worktree and commit locally.
 
+   To keep worktrees elsewhere (for example on another drive), set the folder on **Dispatch → Worktrees**; it is kept for this computer only. "Also move the worktrees of open tasks" moves the existing ones with their uncommitted changes; `node_modules` is not moved, so install the dependencies again there.
+
+   The same panel removes worktrees one by one or all unused ones (merged tasks and leftover folders). A worktree with uncommitted changes, an open task or a running agent is kept, and branches are never deleted.
+
 ## The cross-family review rule
 
 - Every task goes through `todo → in_progress → review → done` (with at most one `repair` round before `blocked` for an owner decision).

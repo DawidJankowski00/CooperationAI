@@ -1494,3 +1494,75 @@ describe('owner status change (CA-44)', () => {
     ]);
   });
 });
+
+describe('worktree location and removal (CA-45)', () => {
+  it('sets the folder, moves an open worktree, lists and removes, behind the token', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    git(projectDir, 'init', '-q', '-b', 'main');
+    git(projectDir, 'config', 'user.email', 't@example.com');
+    git(projectDir, 'config', 'user.name', 'T');
+    write(projectDir, '.gitignore', '.coop\n');
+    git(projectDir, 'add', '.');
+    git(projectDir, 'commit', '-q', '-m', 'init');
+    const old = join(tempRoot, 'demo-repo-wt');
+    git(projectDir, 'worktree', 'add', '-q', join(old, 'CA-01'), '-b', 'feat/one');
+    git(projectDir, 'worktree', 'add', '-q', join(old, 'CA-05'), '-b', 'feat/five');
+    makeTask('CA-01', { status: 'done', merged: 'abc1234', worktree: join(old, 'CA-01') });
+    makeTask('CA-05', { status: 'in_progress', author: 'codex', worktree: join(old, 'CA-05') });
+
+    const { port, token } = await startTestServer();
+    const api = `http://127.0.0.1:${port}/api/v1/projects/demo`;
+    const send = (method: string, path: string, body: unknown, withToken = true) =>
+      fetch(`${api}${path}`, {
+        method,
+        headers: {
+          'content-type': 'application/json',
+          ...(withToken ? { 'x-coop-token': token } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+    type View = {
+      dir: string | null;
+      folder: string;
+      freeBytes: number;
+      worktrees: { path: string; unused: boolean }[];
+    };
+
+    const first = (await (await fetch(`${api}/worktrees`)).json()) as View;
+    expect(first).toMatchObject({ dir: null, folder: old });
+    expect(first.freeBytes).toBeGreaterThan(0);
+    expect(first.worktrees.map((w) => w.unused)).toEqual([true, false]);
+
+    const disk = join(tempRoot, 'disk');
+    const change = { dir: disk, moveExisting: true };
+    expect((await send('PUT', '/settings/worktrees', change, false)).status).toBe(401);
+    expect((await send('POST', '/worktrees/remove', { unused: true }, false)).status).toBe(401);
+    const inside = await send('PUT', '/settings/worktrees', { dir: join(projectDir, 'wt') });
+    expect(inside.status).toBe(409);
+    expect(((await inside.json()) as { error: string }).error).toContain('inside the project');
+
+    const set = await send('PUT', '/settings/worktrees', change);
+    expect(set.status).toBe(200);
+    const moved = (await set.json()) as { moved: { to: string }[]; view: View };
+    const to = join(disk, 'demo-repo-wt', 'CA-05');
+    expect(moved.moved.map((m) => m.to)).toEqual([to]);
+    expect(moved.view.dir).toBe(disk);
+    expect(existsSync(to)).toBe(true);
+
+    expect((await send('POST', '/worktrees/remove', {})).status).toBe(400);
+    const one = await send('POST', '/worktrees/remove', { paths: [to] });
+    expect(await one.json()).toMatchObject({
+      removed: [],
+      failed: [{ path: to, reason: 'CA-05 is not merged yet (in_progress)' }],
+    });
+    const all = (await (await send('POST', '/worktrees/remove', { unused: true })).json()) as {
+      removed: string[];
+      view: View;
+    };
+    expect(all.removed).toHaveLength(1);
+    expect(existsSync(join(old, 'CA-01'))).toBe(false);
+    expect(all.view.worktrees.map((w) => w.path)).toHaveLength(1);
+  });
+});

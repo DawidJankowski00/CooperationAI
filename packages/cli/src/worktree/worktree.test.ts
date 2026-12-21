@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +15,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isOurRulesCopy, renderRulesCopy } from '@cooperationai/adapters';
-import { mergeTask, openProject, parseTaskFile } from '@cooperationai/core';
+import { mergeTask, openProject, parseTaskFile, setWorktreesDir } from '@cooperationai/core';
 import { testProject, type TestProject } from '../test-project.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -350,5 +358,41 @@ describe('connect keeps the rules current', () => {
     const kept = JSON.parse((await p.coop('connect', '--json')).out) as { changed: string[] };
     expect(kept.changed).toEqual([]);
     expect(readFileSync(rules, 'utf8')).toBe('# My own\n');
+  });
+});
+
+describe('coop worktree in a chosen folder (CA-45)', () => {
+  it('creates it there, records the path, and merging removes the whole folder (DoD)', async () => {
+    p = testProject();
+    p.task('CA-07', { title: 'Progress view', status: 'done' });
+    expect((await p.coop('connect')).code).toBe(0);
+    const disk = join(p.root, '..', 'other-disk');
+    await setWorktreesDir(p.root, disk, {
+      env: { COOP_CONFIG_DIR: join(p.root, '..', 'fake-config') },
+    });
+
+    const res = await p.coop('worktree', 'CA-07', '--branch', 'feat/progress-view', '--json');
+    expect(res.code).toBe(0);
+    const path = join(disk, 'demo-wt', 'CA-07');
+    expect((JSON.parse(res.out) as { path: string }).path).toBe(path);
+    expect(existsSync(join(p.root, '..', 'demo-wt'))).toBe(false);
+    const file = join(p.root, '.coop', 'tasks', 'CA-07-task.md');
+    expect(readFileSync(file, 'utf8')).toContain(`worktree: ${path}`);
+
+    writeFileSync(join(path, 'feature.txt'), 'done\n', 'utf8');
+    gitIn(path, 'add', 'feature.txt');
+    gitIn(path, 'commit', '-q', '-m', 'feat: add feature');
+    // A dependency folder with a junction, as pnpm makes it: git leaves it behind on Windows.
+    writeFileSync(join(p.root, '.git', 'info', 'exclude'), 'node_modules\n', { flag: 'a' });
+    const store = join(p.root, '..', 'store');
+    mkdirSync(store);
+    writeFileSync(join(store, 'index.js'), 'shared\n');
+    mkdirSync(join(path, 'node_modules'));
+    symlinkSync(store, join(path, 'node_modules', 'dep'), 'junction');
+
+    const merged = await mergeTask(await openProject(p.root), 'CA-07', { checks: [] });
+    expect(merged).toMatchObject({ ok: true, worktreeRemoved: true });
+    expect(existsSync(path)).toBe(false);
+    expect(readFileSync(join(store, 'index.js'), 'utf8')).toBe('shared\n');
   });
 });

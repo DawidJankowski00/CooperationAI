@@ -30,6 +30,7 @@ import {
   type RunLogResponse,
   type RunRecord,
   type AutoDispatchStatus,
+  type WorktreesView,
   type RunsConfig,
   type RunHistory,
   type RunsSnapshot,
@@ -339,6 +340,28 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         fetcher,
       );
       return result.runs;
+    },
+    getWorktrees(projectId) {
+      return getJson<WorktreesView>(
+        `/projects/${encodeURIComponent(projectId)}/worktrees`,
+        fetcher,
+      );
+    },
+    setWorktreesDir(projectId, change) {
+      return mutateJson(
+        'PUT',
+        `/projects/${encodeURIComponent(projectId)}/settings/worktrees`,
+        change,
+        fetcher,
+      );
+    },
+    removeWorktrees(projectId, target) {
+      return mutateJson(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/worktrees/remove`,
+        target,
+        fetcher,
+      );
     },
     getAutoDispatch(projectId) {
       return getJson<AutoDispatchStatus>(

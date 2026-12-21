@@ -335,6 +335,38 @@ export const pl: Messages = {
   'runs.permissionFlags': 'Flagi uprawnień per agent (opcjonalne, domyślnie brak)',
   'runs.permissionFlagsHint':
     'Flagi rozdzielone spacją; zostaw puste, aby nie przekazywać żadnych.',
+  'worktrees.title': 'Worktree',
+  'worktrees.intro':
+    'Każde zadanie powstaje we własnej kopii repozytorium. Wybierz, gdzie na tym komputerze mają być te foldery, i usuń już niepotrzebne.',
+  'worktrees.folder': 'Nowe worktree trafiają do {folder}',
+  'worktrees.free': 'wolne na tym dysku: {size}',
+  'worktrees.dirLabel': 'Folder na worktree (pełna ścieżka; puste = obok repozytorium)',
+  'worktrees.moveExisting': 'Przenieś też worktree otwartych zadań',
+  'worktrees.moveHint':
+    'Niezatwierdzone zmiany też się przeniosą, ale node_modules nie, więc zainstaluj tam zależności od nowa. Najpierw zamknij agentów, którzy w nich pracują.',
+  'worktrees.save': 'Zapisz lokalizację',
+  'worktrees.useDefault': 'Użyj domyślnej',
+  'worktrees.saved': 'Nowe worktree trafią do {folder}.',
+  'worktrees.moved': 'Przeniesione: {n}.',
+  'worktrees.none': 'Brak worktree.',
+  'worktrees.col.folder': 'Folder',
+  'worktrees.col.task': 'Zadanie',
+  'worktrees.col.state': 'Stan',
+  'worktrees.col.action': 'Akcja',
+  'worktrees.state.unused': 'już nieużywany',
+  'worktrees.state.free': 'można usunąć',
+  'worktrees.state.leftover': 'pozostały folder',
+  'worktrees.state.kept': 'zostaje: {reason}',
+  'worktrees.remove': 'Usuń',
+  'worktrees.removeLabel': 'Usuń {path}',
+  'worktrees.removeUnused': 'Usuń wszystkie nieużywane ({n})',
+  'worktrees.confirmOne':
+    'Usunąć {path}? Gałąź i jej commity zostają; pliki ignorowane przez git (np. .env) w tym folderze zostaną usunięte.',
+  'worktrees.confirmAll':
+    'Usunąć nieużywane worktree ({n})? Gałęzie i commity zostają; pliki ignorowane przez git (np. .env) w tych folderach zostaną usunięte.',
+  'worktrees.removed': 'Usunięte: {n}.',
+  'worktrees.working': 'Pracuję…',
+  'worktrees.failed': '{path}: {reason}',
   'autoDispatch.title': 'Automatyczne przydzielanie',
   'autoDispatch.intro':
     'Uruchamia gotowe zadania według kroków (nigdy dwóch o wspólnych plikach), daje każde review agentowi innej rodziny, a każdą poprawkę autorowi. Jedno zadanie na agenta, w limicie równoległych uruchomień. Nigdy nie scala.',

@@ -946,3 +946,16 @@ code {
 .runs-table tbody th {
   font-weight: 500;
 }
+
+/* Worktrees (CA-45) */
+.worktrees-panel {
+  margin-top: 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 14px;
+  background: var(--surface);
+}
+
+.worktrees-panel code {
+  overflow-wrap: anywhere;
+}

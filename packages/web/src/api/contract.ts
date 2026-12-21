@@ -252,6 +252,33 @@ export interface RunsConfig {
   permissionFlags: Record<string, string[]>;
 }
 
+/** A worktree of the project, or a folder left after one (CA-45). */
+export interface WorktreeInfo {
+  path: string;
+  kind: 'worktree' | 'leftover';
+  branch: string | null;
+  task: { id: string; title: string; status: string; merged: boolean } | null;
+  removable: boolean;
+  unused: boolean;
+  reason: string | null;
+}
+
+/** Where worktrees go on this machine, and the ones there are (`GET /projects/:id/worktrees`). */
+export interface WorktreesView {
+  /** The folder the owner chose; null = next to the repository. */
+  dir: string | null;
+  folder: string;
+  freeBytes: number | null;
+  defaultFolder: string;
+  defaultFreeBytes: number | null;
+  worktrees: WorktreeInfo[];
+}
+
+export interface WorktreeFailure {
+  path: string;
+  reason: string;
+}
+
 /** Auto-dispatch state (`GET /projects/:id/auto-dispatch`, CA-31). */
 export interface AutoDispatchStatus {
   enabled: boolean;
@@ -415,6 +442,22 @@ export interface ApiClient {
   stopRun(projectId: string, runId: string): Promise<RunRecord>;
   /** Updates parallel run limit and/or per-agent permission flags in `.coop/config.json`. */
   setRunsConfig(projectId: string, change: Partial<RunsConfig>): Promise<RunsConfig>;
+  /** Worktrees and their location (CA-45); null for an unknown project. */
+  getWorktrees(projectId: string): Promise<WorktreesView | null>;
+  /** Sets the folder for worktrees on this machine; null = next to the repository. */
+  setWorktreesDir(
+    projectId: string,
+    change: { dir: string | null; moveExisting: boolean },
+  ): Promise<{
+    moved: { from: string; to: string }[];
+    failed: WorktreeFailure[];
+    view: WorktreesView;
+  }>;
+  /** Removes the given worktrees, or every unused one. */
+  removeWorktrees(
+    projectId: string,
+    target: { paths: string[] } | { unused: true },
+  ): Promise<{ removed: string[]; failed: WorktreeFailure[]; view: WorktreesView }>;
   /** Auto-dispatch state (CA-31); null for an unknown project. */
   getAutoDispatch(projectId: string): Promise<AutoDispatchStatus | null>;
   /** Turns auto-dispatch on or off (pause / resume) and sets its agents (CA-31). */

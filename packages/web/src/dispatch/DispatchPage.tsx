@@ -9,6 +9,7 @@ import { useI18n } from '../i18n/i18n.js';
 import { InboxPanel } from './InboxPanel.js';
 import { PlanPanel } from './PlanPanel.js';
 import { AutoDispatchPanel } from './AutoDispatchPanel.js';
+import { WorktreesPanel } from './WorktreesPanel.js';
 import { buildAdapterPrompt, checkAssignmentRules, DISPATCH_ADAPTERS } from './prompts.js';
 
 const FAMILIES = ['claude', 'gemini', 'gpt'] as const;
@@ -558,6 +559,7 @@ export function DispatchPage() {
       </div>
 
       <AutoDispatchPanel projectId={projectId} revision={revision} />
+      <WorktreesPanel projectId={projectId} revision={revision} />
 
       <details className="runs-settings">
         <summary>{t('runs.settingsHeading')}</summary>

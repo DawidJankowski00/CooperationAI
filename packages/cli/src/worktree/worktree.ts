@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   antigravity,
   detectAdapters,
@@ -18,8 +18,10 @@ import {
   eventsLogPath,
   findLoadedTask,
   loadProjectState,
+  readWorktreesDir,
   RULES_FILE,
   updateTaskFile,
+  worktreesFolder,
   writeFileAtomic,
   writeRootFiles,
   type Project,
@@ -70,7 +72,8 @@ const nameOf = (title: string) =>
     .replace(/-+$/, '') || 'task';
 
 /**
- * Creates the worktree of a task next to the main checkout (`<repo>-wt/<id>`) on a new branch,
+ * Creates the worktree of a task next to the main checkout (`<repo>-wt/<id>`), or in the folder
+ * the owner chose (`<folder>/<repo>-wt/<id>`, CA-45), on a new branch,
  * with stubs that point to the rules in the main checkout by absolute path (`.coop/` does not
  * exist in worktrees), excluded from git, and records branch and worktree in the task file.
  */
@@ -96,7 +99,9 @@ export async function createTaskWorktree(
   } catch (error) {
     if (error instanceof CliError) throw error;
   }
-  const path = join(dirname(project.root), `${basename(project.root)}-wt`, id);
+  // The owner may have chosen another folder for this project on this machine (CA-45).
+  const chosen = await readWorktreesDir(project.root, { env: options.env ?? process.env });
+  const path = join(worktreesFolder(project.root, chosen), id);
   if (existsSync(path))
     throw new CliError(EXIT.refused, `${path} already exists (the task has a worktree).`);
   let base = options.base;

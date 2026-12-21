@@ -20,6 +20,8 @@ export const registryProjectSchema = z.object({
   path: z.string().min(1),
   addedAt: z.string().min(1),
   lastOpenedAt: z.string().min(1).optional(),
+  /** Where new worktrees go on this machine; missing = next to the repository (CA-45). */
+  worktreesDir: z.string().min(1).optional(),
 });
 
 export type RegistryProject = z.infer<typeof registryProjectSchema>;
@@ -93,6 +95,11 @@ export function getRegistryPath(options: RegistryOptions = {}): string {
 function normalizePathKey(projectPath: string, platform: NodeJS.Platform): string {
   const resolved = resolve(projectPath);
   return platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/** The key two paths of the same project folder share (case-insensitive on Windows). */
+export function registryPathKey(projectPath: string, options: RegistryOptions = {}): string {
+  return normalizePathKey(projectPath, options.platform ?? process.platform);
 }
 
 function slugifyId(name: string): string {
@@ -212,6 +219,34 @@ export async function registerProject(
         addedAt: nowIso,
       };
       registry.projects.push(entry);
+      await writeFileAtomic(filePath, `${JSON.stringify(registry, null, 2)}\n`);
+      return entry;
+    },
+    options.lockOptions,
+  );
+}
+
+/** Changes machine settings of a registered project (null clears one); refuses an unknown path. */
+export async function updateRegisteredProject(
+  projectPath: string,
+  change: { worktreesDir: string | null },
+  options: RegistryOptions = {},
+): Promise<RegistryProject> {
+  const filePath = getRegistryPath(options);
+  const key = registryPathKey(projectPath, options);
+  await mkdir(dirname(filePath), { recursive: true });
+  return withFileLock(
+    filePath,
+    async () => {
+      const registry = await readRegistry(options);
+      const entry = registry.projects.find((p) => registryPathKey(p.path, options) === key);
+      if (!entry) {
+        throw new RegistryError(
+          `${resolve(projectPath)} is not connected on this computer: run "coop connect" in it first.`,
+        );
+      }
+      if (change.worktreesDir === null) delete entry.worktreesDir;
+      else entry.worktreesDir = change.worktreesDir;
       await writeFileAtomic(filePath, `${JSON.stringify(registry, null, 2)}\n`);
       return entry;
     },
