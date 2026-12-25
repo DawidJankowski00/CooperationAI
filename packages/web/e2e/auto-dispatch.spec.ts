@@ -12,8 +12,13 @@ test.describe('Auto-dispatch on Dispatch (example data, CA-31)', () => {
     await expect(turnOn).toBeDisabled();
     await expect(panel).toContainText('Pick at least one agent to turn it on.');
 
-    await panel.getByRole('checkbox', { name: 'Claude Code' }).check();
-    await panel.getByRole('checkbox', { name: 'Codex' }).check();
+    await panel.getByRole('link', { name: 'Choose agents in Settings' }).click();
+    const agents = page.getByRole('region', { name: 'Agents for auto-dispatch' });
+    await agents.getByRole('checkbox', { name: 'Claude Code' }).check();
+    await agents.getByRole('checkbox', { name: 'Codex' }).check();
+    await expect(agents.getByRole('status')).toHaveText('Setting saved.');
+    await page.getByRole('link', { name: 'Dispatch', exact: true }).click();
+    await expect(panel).toContainText('It may start: Claude Code, Codex.');
     await expect(turnOn).toBeEnabled();
     await turnOn.click();
     await expect(panel.locator('[data-auto-dispatch-state]')).toHaveText(
@@ -25,7 +30,7 @@ test.describe('Auto-dispatch on Dispatch (example data, CA-31)', () => {
 
     await panel.getByRole('button', { name: 'Pause' }).click();
     await expect(panel.locator('[data-auto-dispatch-state]')).toHaveText('Off.');
-    await expect(panel.getByRole('checkbox', { name: 'Claude Code' })).toBeChecked();
+    await expect(panel).toContainText('It may start: Claude Code, Codex.');
 
     await page.getByRole('combobox', { name: 'Language' }).selectOption('pl');
     const pl = page.getByRole('region', { name: 'Automatyczne przydzielanie' });

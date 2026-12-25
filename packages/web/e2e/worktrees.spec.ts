@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('Worktrees on Dispatch (example data, CA-45)', () => {
+test.describe('Worktrees on Settings (example data, CA-45)', () => {
   test('changes the location and moves open worktrees; a bad path is refused; back to default', async ({
     page,
   }) => {
-    await page.goto('/p/cooperationai/dispatch');
+    await page.goto('/p/cooperationai/settings');
     const panel = page.getByRole('region', { name: 'Worktrees' });
     await expect(panel.locator('[data-worktrees-folder]')).toContainText('12 GB free');
-    const input = panel.getByLabel('Folder for worktrees');
+    const input = panel.getByLabel('Own folder of this project');
     await input.fill('worktrees');
     await panel.getByRole('button', { name: 'Save location' }).click();
     await expect(panel.getByRole('alert')).toContainText('Give a full path');
@@ -29,7 +29,7 @@ test.describe('Worktrees on Dispatch (example data, CA-45)', () => {
   test('removes one and all unused after a question; an open task is kept; in Polish', async ({
     page,
   }) => {
-    await page.goto('/p/cooperationai/dispatch');
+    await page.goto('/p/cooperationai/settings');
     const panel = page.getByRole('region', { name: 'Worktrees' });
     const rows = panel.locator('tbody tr');
     await expect(rows).toHaveCount(3);

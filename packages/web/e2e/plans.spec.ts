@@ -22,9 +22,7 @@ const webDistLiveDir = resolve(here, '../dist-live');
 const DISPATCH = '/p/cooperationai/dispatch';
 
 test.describe('Dispatch: tasks from agents and planning (example data)', () => {
-  test('lists proposals and new tasks, accepts one, marks the rest seen, saves the setting', async ({
-    page,
-  }) => {
+  test('lists proposals and new tasks, accepts one, marks the rest seen', async ({ page }) => {
     // Progress lists the agent's new task under "your move" until the owner has seen it.
     await page.goto('/p/cooperationai/progress');
     const move = page.getByRole('region', { name: 'Your move' });
@@ -46,14 +44,6 @@ test.describe('Dispatch: tasks from agents and planning (example data)', () => {
 
     await inbox.getByRole('button', { name: 'Mark all as seen' }).click();
     await expect(inbox.getByText('Nothing new from agents.')).toBeVisible();
-
-    const setting = inbox.getByRole('checkbox', {
-      name: 'Tasks created by agents need my approval',
-    });
-    await expect(setting).not.toBeChecked();
-    await setting.check();
-    await expect(inbox.getByRole('status')).toHaveText('Setting saved.');
-    await expect(setting).toBeChecked();
 
     // Seen: it leaves "your move" on Progress (same page session, so the example data keeps it).
     await page.getByRole('link', { name: 'Progress' }).click();
@@ -85,11 +75,11 @@ test.describe('Dispatch: tasks from agents and planning (example data)', () => {
 test.describe('Checkboxes while saving (live server, CA-50)', () => {
   for (const { region, name, path } of [
     {
-      region: 'From agents',
+      region: 'Tasks created by agents',
       name: 'Tasks created by agents need my approval',
       path: 'agent-tasks',
     },
-    { region: 'Auto-dispatch', name: 'Claude Code', path: 'auto-dispatch' },
+    { region: 'Agents for auto-dispatch', name: 'Claude Code', path: 'auto-dispatch' },
   ]) {
     test(`${region}: the new value at once, the saved one again after an error`, async ({
       page,
@@ -116,7 +106,7 @@ test.describe('Checkboxes while saving (live server, CA-50)', () => {
           if (ok) return route.continue();
           return route.fulfill({ status: 500, json: { error: 'disk full' } });
         });
-        await page.goto(`${url}/p/shop/dispatch`);
+        await page.goto(`${url}/p/shop/settings`);
         const panel = page.getByRole('region', { name: region });
         const box = panel.getByRole('checkbox', { name });
         await expect(box).not.toBeChecked();

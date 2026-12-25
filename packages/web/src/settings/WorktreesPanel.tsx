@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { WorktreeFailure, WorktreeInfo, WorktreesView } from '../api/contract.js';
 import { useApi, useLoad } from '../api/use-api.js';
 import { useI18n } from '../i18n/i18n.js';
+import { gigabytes } from './size.js';
 
 interface WorktreesPanelProps {
   projectId: string;
@@ -10,7 +11,7 @@ interface WorktreesPanelProps {
 }
 
 /**
- * Worktrees on Dispatch (CA-45): where they go on this computer, moving the ones there are, and
+ * Worktrees of the project (CA-45): where they go on this computer, moving the ones there are, and
  * removing single ones or all that are no longer used. The server decides what may be removed.
  */
 export function WorktreesPanel({ projectId, revision }: WorktreesPanelProps) {
@@ -72,8 +73,6 @@ export function WorktreesPanel({ projectId, revision }: WorktreesPanelProps) {
     });
   };
 
-  const size = (bytes: number) =>
-    `${new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(bytes / 1024 ** 3)} GB`;
   const state = (w: WorktreeInfo) => {
     if (!w.removable) return t('worktrees.state.kept', { reason: w.reason ?? '' });
     if (w.kind === 'leftover') return t('worktrees.state.leftover');
@@ -81,13 +80,16 @@ export function WorktreesPanel({ projectId, revision }: WorktreesPanelProps) {
   };
 
   return (
-    <section className="worktrees-panel" aria-labelledby="worktrees-title">
-      <h2 id="worktrees-title">{t('worktrees.title')}</h2>
+    <section className="settings-panel worktrees-panel" aria-labelledby="worktrees-title">
+      <h3 id="worktrees-title">{t('worktrees.title')}</h3>
       <p className="muted">{t('worktrees.intro')}</p>
       <p data-worktrees-folder="">
         {t('worktrees.folder', { folder: view.folder })}
         {view.freeBytes !== null && (
-          <span className="muted"> ({t('worktrees.free', { size: size(view.freeBytes) })})</span>
+          <span className="muted">
+            {' '}
+            ({t('worktrees.free', { size: gigabytes(view.freeBytes, language) })})
+          </span>
         )}
       </p>
 

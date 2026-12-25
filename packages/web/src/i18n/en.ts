@@ -335,7 +335,8 @@ export const en = {
     'Each task is written in its own copy of the repository. Choose where these folders go on this computer, and remove the ones no longer needed.',
   'worktrees.folder': 'New worktrees go to {folder}',
   'worktrees.free': '{size} free on that disk',
-  'worktrees.dirLabel': 'Folder for worktrees (full path; empty = next to the repository)',
+  'worktrees.dirLabel':
+    'Own folder of this project (full path; empty = the default of this computer)',
   'worktrees.moveExisting': 'Also move the worktrees of open tasks',
   'worktrees.moveHint':
     'Uncommitted changes move too; node_modules does not, so install the dependencies again there. Close the agents working in them first.',
@@ -367,7 +368,11 @@ export const en = {
     'Starts ready tasks by step (never two with overlapping files), sends each review to an agent of another family and each repair back to its author. One task per agent, within the parallel limit. It never merges.',
   'autoDispatch.on': 'On: looking for work every few seconds.',
   'autoDispatch.off': 'Off.',
-  'autoDispatch.agents': 'Agents it may start',
+  'autoDispatch.agentsList': 'It may start: {agents}.',
+  'autoDispatch.changeAgents': 'Choose agents in Settings',
+  'autoDispatch.settings': 'Agents for auto-dispatch',
+  'autoDispatch.settingsIntro':
+    'Auto-dispatch starts only the agents checked here. Turn it on and pause it on Dispatch.',
   'autoDispatch.agentSkipped': 'not started: {reason}',
   'autoDispatch.turnOn': 'Turn on',
   'autoDispatch.pause': 'Pause',
@@ -447,6 +452,19 @@ export const en = {
   'skills.removed': 'Removed {name}.',
   'nav.settings': 'Settings',
   'settings.title': 'Settings',
+  'settings.computer': 'This computer',
+  'settings.project': 'This project: {name}',
+  'dispatch.toSettings': 'Worktrees, run limit and permission flags are in Settings',
+  'computer.worktrees': 'Default folder for worktrees',
+  'computer.worktreesIntro':
+    'New worktrees of every project go here, into a folder named after the project. A project with its own folder below does not follow it. Worktrees that already exist stay where they are; to move them, save the location of the project.',
+  'computer.none': 'Not set: next to each repository.',
+  'computer.folder': 'Now: {folder}',
+  'computer.dirLabel': 'Default folder (full path; empty = next to each repository)',
+  'computer.save': 'Save the default folder',
+  'computer.clear': 'Next to each repository',
+  'computer.saved': 'Default folder for worktrees: {folder}.',
+  'computer.savedNone': 'New worktrees go next to each repository.',
   'workMode.title': 'Work mode',
   'workMode.intro':
     'How strict the work on this project is. It applies at once to agents that take, hand in or review a task; tasks already waiting for a review still get it.',

@@ -272,13 +272,20 @@ export interface WorktreeInfo {
 
 /** Where worktrees go on this machine, and the ones there are (`GET /projects/:id/worktrees`). */
 export interface WorktreesView {
-  /** The folder the owner chose; null = next to the repository. */
+  /** The project's own folder; null = the default of this computer. */
   dir: string | null;
   folder: string;
   freeBytes: number | null;
   defaultFolder: string;
   defaultFreeBytes: number | null;
   worktrees: WorktreeInfo[];
+}
+
+/** Settings of this computer, for every project (`GET /settings/computer`, CA-47). */
+export interface ComputerSettings {
+  /** The default folder for new worktrees; null = next to each repository. */
+  worktreesDir: string | null;
+  freeBytes: number | null;
 }
 
 export interface WorktreeFailure {
@@ -462,7 +469,9 @@ export interface ApiClient {
   setRunsConfig(projectId: string, change: Partial<RunsConfig>): Promise<RunsConfig>;
   /** Worktrees and their location (CA-45); null for an unknown project. */
   getWorktrees(projectId: string): Promise<WorktreesView | null>;
-  /** Sets the folder for worktrees on this machine; null = next to the repository. */
+  getComputerSettings(): Promise<ComputerSettings>;
+  setComputerSettings(change: { worktreesDir: string | null }): Promise<ComputerSettings>;
+  /** Sets the project's own folder for worktrees; null = the default of this computer. */
   setWorktreesDir(
     projectId: string,
     change: { dir: string | null; moveExisting: boolean },

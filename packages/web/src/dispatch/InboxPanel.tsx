@@ -1,11 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import type {
-  AgentTaskApprovalSettings,
-  InboxAction,
-  InboxSnapshot,
-  InboxTask,
-} from '../api/contract.js';
+import type { InboxAction, InboxSnapshot, InboxTask } from '../api/contract.js';
 import { useApi, useLoad } from '../api/use-api.js';
 import type { MessageKey } from '../i18n/en.js';
 import { useI18n } from '../i18n/i18n.js';
@@ -20,7 +15,7 @@ interface InboxPanelProps {
 
 /**
  * What agents created that waits for the owner (main plan §4.5): proposals to accept, edit or
- * reject — one by one or all — and new tasks not seen yet; plus the approval setting.
+ * reject — one by one or all — and new tasks not seen yet.
  */
 export function InboxPanel({ projectId, revision, onChanged }: InboxPanelProps) {
   const { t } = useI18n();
@@ -36,8 +31,6 @@ export function InboxPanel({ projectId, revision, onChanged }: InboxPanelProps) 
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** What the owner just chose, shown while it is being saved; dropped when saving fails. */
-  const [saving, setSaving] = useState<Partial<AgentTaskApprovalSettings> | null>(null);
 
   const inbox = snapshot?.projectId === projectId ? snapshot.data : null;
   if (!inbox) return null;
@@ -58,24 +51,6 @@ export function InboxPanel({ projectId, revision, onChanged }: InboxPanelProps) 
     }
   };
 
-  const setApproval = async (change: Partial<AgentTaskApprovalSettings>) => {
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    setSaving(change);
-    try {
-      const agentTasks = await api.setAgentTaskApproval(projectId, change);
-      setSnapshot({ projectId, data: { ...inbox, agentTasks } });
-      setMessage(t('inbox.settingSaved'));
-      setOwn((n) => n + 1);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(null);
-      setBusy(false);
-    }
-  };
-
   const taskLink = (task: InboxTask) => (
     <Link to={`/p/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(task.id)}`}>
       <code>{task.id}</code> <strong>{task.title}</strong>
@@ -90,7 +65,6 @@ export function InboxPanel({ projectId, revision, onChanged }: InboxPanelProps) 
       .filter(Boolean)
       .join(' · ');
 
-  const approval = { ...inbox.agentTasks, ...saving };
   const proposedIds = inbox.proposed.map((task) => task.id);
   const newIds = inbox.newFromAgent.map((task) => task.id);
 
@@ -213,28 +187,6 @@ export function InboxPanel({ projectId, revision, onChanged }: InboxPanelProps) 
           </ul>
         </div>
       )}
-
-      <fieldset className="inbox-settings">
-        <legend>{t('inbox.settings')}</legend>
-        <label>
-          <input
-            type="checkbox"
-            checked={approval.requireApproval}
-            disabled={busy}
-            onChange={(e) => void setApproval({ requireApproval: e.target.checked })}
-          />{' '}
-          {t('inbox.requireApproval')}
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={approval.requireApprovalForFirstPlan}
-            disabled={busy}
-            onChange={(e) => void setApproval({ requireApprovalForFirstPlan: e.target.checked })}
-          />{' '}
-          {t('inbox.requireApprovalForFirstPlan')}
-        </label>
-      </fieldset>
     </section>
   );
 }

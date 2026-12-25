@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router';
 import {
   WORK_MODES,
@@ -8,13 +8,24 @@ import {
 } from '@cooperationai/core/browser';
 import { useApi, useLoad } from '../api/use-api.js';
 import { useI18n } from '../i18n/i18n.js';
+import { AgentTasksPanel } from './AgentTasksPanel.js';
+import { AutoAgentsPanel } from './AutoAgentsPanel.js';
+import { ComputerPanel } from './ComputerPanel.js';
+import { RunsPanel } from './RunsPanel.js';
+import { WorktreesPanel } from './WorktreesPanel.js';
 
-/** Settings of one project (CA-46): for now how strict the work is. */
+/** Every setting (CA-47): of this computer, for all projects, and of the open project. */
 export function SettingsPage() {
   const { t } = useI18n();
   const api = useApi();
   const { projectId = '' } = useParams();
   const about = useLoad(`settings:${projectId}`, () => api.getAbout(projectId));
+  // Bumped by live events, so a change made elsewhere is read again.
+  const [revision, setRevision] = useState(0);
+  useEffect(
+    () => api.subscribeEvents(projectId, () => setRevision((r) => r + 1)),
+    [api, projectId],
+  );
 
   if (about.state === 'loading') return <p role="status">{t('app.loading')}</p>;
   if (about.state === 'error')
@@ -24,7 +35,18 @@ export function SettingsPage() {
   return (
     <article className="settings-page">
       <h1>{t('settings.title')}</h1>
-      <WorkModePanel key={projectId} projectId={projectId} initial={about.data.workMode} />
+      <section aria-labelledby="settings-computer">
+        <h2 id="settings-computer">{t('settings.computer')}</h2>
+        <ComputerPanel revision={revision} onSaved={() => setRevision((r) => r + 1)} />
+      </section>
+      <section key={projectId} aria-labelledby="settings-project">
+        <h2 id="settings-project">{t('settings.project', { name: about.data.name })}</h2>
+        <WorkModePanel projectId={projectId} initial={about.data.workMode} />
+        <WorktreesPanel projectId={projectId} revision={revision} />
+        <RunsPanel projectId={projectId} revision={revision} />
+        <AutoAgentsPanel projectId={projectId} revision={revision} />
+        <AgentTasksPanel projectId={projectId} revision={revision} />
+      </section>
     </article>
   );
 }
@@ -56,8 +78,8 @@ function WorkModePanel({ projectId, initial }: { projectId: string; initial: Wor
   };
 
   return (
-    <section aria-labelledby="work-mode-title">
-      <h2 id="work-mode-title">{t('workMode.title')}</h2>
+    <section className="settings-panel" aria-labelledby="work-mode-title">
+      <h3 id="work-mode-title">{t('workMode.title')}</h3>
       <p className="muted" id="work-mode-intro">
         {t('workMode.intro')}
       </p>

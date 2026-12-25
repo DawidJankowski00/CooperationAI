@@ -173,7 +173,7 @@ Owner control: the setting *"tasks created by agents need my approval"* (off by 
 5. **Dispatch** — the ready tasks and the free agents side by side; the owner picks pairs, the page shows what each choice breaks (overlapping files, family rule) and gives one prompt per agent to paste (desktop apps) — phase 2 adds *Start* for CLI agents.
 6. **Issues** — open issues with the import label, *import* / *import all*, link between task and issue.
 7. **Skills** — skills installed per agent tool, where they came from (own, trusted source and pinned version, proposal), proposals waiting for a click, requests from agents.
-8. **Settings** — work mode (§4.3 rule 8), project (prefix, tasks folder, areas, checks to run before merge), agents, review policy, trusted skill sources, GitHub issue options, language and theme.
+8. **Settings** — this computer: default folder for worktrees; this project: its own worktree folder, worktrees to remove, run limit and permission flags, auto-dispatch agents, approval of agents' tasks, work mode (§4.3 rule 8), project (prefix, tasks folder, areas, checks to run before merge), agents, review policy, trusted skill sources, GitHub issue options, language and theme.
 
 Live updates come from server-sent events: an agent changing a task file shows on the page within a second.
 
@@ -187,7 +187,7 @@ Live updates come from server-sent events: an agent changing a task file shows o
 | `coop board [--mine <agent>]` | The board in the terminal (like `board.ps1`) |
 | `coop progress` | Writes `.coop/PROGRESS.md` and `.coop/PROGRESS.html` |
 | `coop take / submit / review / repair / ask` | The workflow for agents without MCP |
-| `coop worktree <id>` | Creates the task worktree `../<repo>-wt/<id>` on a new branch, with stubs that point to the main checkout's `.coop/` |
+| `coop worktree <id>` | Creates the task worktree `../<repo>-wt/<id>` (or in the folder chosen for the project, else the default of the computer) on a new branch, with stubs that point to the main checkout's `.coop/` |
 | `coop task new` | A new task from the template with the next free number |
 | `coop issues import` | Imports labelled GitHub issues |
 | `coop skills scan / add / update` | Stack scan and skill search, install, update with a diff |
