@@ -161,6 +161,20 @@ describe('Turbo plus: merged when handed in (CA-46)', { timeout: 30_000 }, () =>
     });
   });
 
+  it('stops as soon as the owner leaves the mode, also for a task that still waits', async () => {
+    setMode('turbo_plus');
+    addTask('CA-01', 'b.txt', 'one\n');
+    writeFileSync(join(root, 'a.txt'), 'the owner is editing\n');
+    expect((await submit('CA-01')).waiting).toHaveLength(1);
+    git(root, 'commit', '-q', '-am', 'mine');
+    setMode('safe');
+    expect(await autoMergeTasks(await openProject(root, root))).toEqual({
+      merged: [],
+      waiting: [],
+    });
+    expect(front('CA-01').merged).toBeNull();
+  });
+
   it('waits for a dependency that is not merged', async () => {
     setMode('turbo_plus');
     addTask('CA-01', 'b.txt', 'one\n');
