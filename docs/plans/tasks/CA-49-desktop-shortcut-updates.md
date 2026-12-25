@@ -50,7 +50,7 @@ The app opens with a double click, without a terminal, and says when there is a 
 - **Updates** (`packages/server/src/updates`): npm is asked for `cooperationai/latest` when a page is open, at most once a day (failed tries count), with only an `accept` header; the answer must be a plain `x.y.z`. State in `updates.json`, on by default, turned off on Settings. Without a version (tests, development) npm is never asked.
 - **Settings → CooperationAI on this computer**: running and newest version, how to update, projects with older rules (`coop connect "<path>"`), "Stop the server" (needs the token; asks again when agents started from the page work). A "New version" link is at the top of every page.
 - `/` opens the project opened last instead of always the first one, so the shortcut comes back to the right cockpit.
-- `verify-release.mjs` also checks `coop --version` and `coop app` in the packed package; all 10 checks passed.
+- `verify-release.mjs` also checks `coop --version` and `coop app` in the packed package; all 9 checks passed.
 - Outside the scope, test only: "does not run while something merges" (CA-48) asked for the checks before the merge surely held the lock and failed once under load; it waits for the lock now.
 
 Known limits: the shortcut starts `node.exe` minimised, so a taskbar button may flash for a moment. It keeps the paths of Node and of the package: after moving Node, run `coop shortcut` again. A running `coop serve` of 0.2.0 or older is not recognised, so a second server starts on the next free port.
