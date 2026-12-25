@@ -5,19 +5,19 @@ area: Core, server, web app
 kind: task
 parent:
 origin: owner
-status: review
+status: done
 assignee:
 author: claude-code
 author_family: claude
-reviewer:
-reviewer_family:
+reviewer: antigravity
+reviewer_family: gemini
 depends_on: [CA-45]
 blocked_by: []
 files: [packages/core/src/**, packages/server/src/**, packages/mcp/src/**, packages/cli/src/**, packages/web/**, docs/**]
 estimate: 1.5d
 branch: feat/work-modes
 worktree: C:\dev\CooperationAI-wt\CA-46
-round: 0
+round: 1
 merged:
 issue:
 blocked_reason:
@@ -85,3 +85,15 @@ A real agent working in each mode: whether a model obeys "do not run tests" depe
 lint, format, typecheck, build ✔; vitest 49 files / 1150 tests ✔; Playwright 45/45 ✔. `plans.spec.ts:25` fails when run alone (6/6), also on `main` without this change → CA-50.
 
 <!-- Review rounds are appended below by the reviewer: "## Review round N (agent, family)" -->
+
+## Review round 1 (antigravity, gemini)
+
+Verdict: **done**. Reviewed `git diff main...HEAD` (commits `ca73171`..`0d4b895`, 42 files) against Scope, Definition of done, and `AGENTS.md`.
+
+- Single source of truth in `packages/core/src/config/work-mode.ts` (`WORK_MODES`, `workModePolicy`, `workModeNote` in EN/PL, browser-safe): `safe` preserves all previous behaviour; non-review modes transition `submit`/`repair_done` directly to `done` and record `work_mode` on the task file.
+- `packages/core/src/merge/merge.ts` adds `.coop/merge.lock` with a 5 s heartbeat `utimes` to serialize merges across processes and skips project `checks` only when `workModePolicy(mode).tests === 'never'`.
+- `packages/core/src/merge/auto-merge.ts` (`turbo_plus`) refuses hand-in when the worktree has uncommitted work (`handInProblem`), merges only tasks handed in under an `autoMerge` mode in dependency order, never pushes, and leaves conflicts or dirty main checkouts as `done` with an event log note for the owner.
+- MCP re-reads project settings on each call so mode changes propagate immediately to connected agents; `coop mode [<mode>]` and `SettingsPage.tsx` (accessible `radiogroup`, confirmation dialog for `turbo_plus`, EN/PL i18n) cover CLI and web.
+- **Checks (in `C:\dev\CooperationAI-wt\CA-46`):** `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `vitest run --maxWorkers=4` (49/49 files, 1150/1150 tests), `pnpm build` + `bundle:web` all green; Playwright E2E 44/45 on first pass + 1/1 green (3.7 s) on re-run of `issues.spec.ts:50`.
+- **Sabotage repeated:** bypassed `handInProblem` in `packages/core/src/merge/auto-merge.ts:51` → `auto-merge.test.ts > refuses a hand-in with uncommitted work: nothing changes` failed (`SABOTAGE_EXIT=1`); restored via `git checkout --`, `git status --short` clean.
+- No blocking findings.
