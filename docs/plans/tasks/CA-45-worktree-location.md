@@ -18,7 +18,7 @@ estimate: 1.5d
 branch: feat/worktree-location
 worktree: C:\dev\CooperationAI-wt\CA-45
 round: 1
-merged:
+merged: 16073e2
 issue:
 blocked_reason:
 ---
