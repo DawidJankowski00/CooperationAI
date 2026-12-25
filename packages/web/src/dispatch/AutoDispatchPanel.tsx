@@ -28,6 +28,8 @@ export function AutoDispatchPanel({ projectId, revision }: AutoDispatchPanelProp
     if (loaded.state === 'ready' && loaded.data) setSnapshot({ projectId, data: loaded.data });
   }, [loaded, projectId]);
   const [busy, setBusy] = useState(false);
+  /** The agents the owner just picked, shown while saving; dropped when saving fails. */
+  const [savingAgents, setSavingAgents] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const auto = snapshot?.projectId === projectId ? snapshot.data : null;
@@ -36,6 +38,7 @@ export function AutoDispatchPanel({ projectId, revision }: AutoDispatchPanelProp
   const save = async (change: { enabled?: boolean; agents?: string[] }) => {
     setBusy(true);
     setError(null);
+    setSavingAgents(change.agents ?? null);
     try {
       const next = await api.setAutoDispatch(projectId, change);
       setSnapshot({ projectId, data: next });
@@ -43,6 +46,7 @@ export function AutoDispatchPanel({ projectId, revision }: AutoDispatchPanelProp
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      setSavingAgents(null);
       setBusy(false);
     }
   };
@@ -68,7 +72,7 @@ export function AutoDispatchPanel({ projectId, revision }: AutoDispatchPanelProp
             <label key={adapter.id} className="check">
               <input
                 type="checkbox"
-                checked={auto.agents.includes(adapter.id)}
+                checked={(savingAgents ?? auto.agents).includes(adapter.id)}
                 disabled={busy}
                 onChange={(e) => toggleAgent(adapter.id, e.target.checked)}
               />{' '}
