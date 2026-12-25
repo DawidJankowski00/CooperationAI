@@ -18,7 +18,7 @@ estimate: 0.5d
 branch: fix/inbox-checkboxes
 worktree: C:\dev\CooperationAI-wt\CA-50
 round: 1
-merged:
+merged: 62d3e25
 issue:
 blocked_reason:
 ---

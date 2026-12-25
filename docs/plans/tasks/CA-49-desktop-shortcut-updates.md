@@ -5,18 +5,18 @@ area: CLI, server, web app
 kind: task
 parent:
 origin: owner
-status: todo
+status: in_progress
 assignee:
-author: 
-author_family: 
+author: claude-code
+author_family: claude
 reviewer:
 reviewer_family:
 depends_on: [CA-47, CA-48]
 blocked_by: []
 files: [packages/cli/src/**, packages/server/src/**, packages/web/**, docs/guides/**]
 estimate: 1d
-branch: 
-worktree: 
+branch: feat/shortcut-and-updates
+worktree: C:\dev\CooperationAI-wt\CA-49
 round: 0
 merged:
 issue:

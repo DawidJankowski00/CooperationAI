@@ -18,7 +18,7 @@ estimate: 1d
 branch: feat/settings-page
 worktree: C:\dev\CooperationAI-wt\CA-47
 round: 1
-merged:
+merged: 672dcc4
 issue:
 blocked_reason:
 ---
