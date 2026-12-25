@@ -1,3 +1,4 @@
+import type { WorkMode } from '../config/work-mode.js';
 import type { Task } from '../tasks/schema.js';
 import {
   transition,
@@ -30,8 +31,9 @@ export function authorize(
   action: TaskAction,
   actor: Actor,
   allTasks: readonly Task[],
+  mode: WorkMode = 'safe',
 ): TransitionResult {
-  const base = transition(task, action, actor);
+  const base = transition(task, action, actor, mode);
   if (!base.ok || actor.kind !== 'agent') return base;
 
   if (action.type === 'take' || action.type === 'take_review') {

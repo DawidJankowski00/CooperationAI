@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseTaskFile } from '@cooperationai/core';
@@ -247,4 +247,43 @@ describe('owner actions', () => {
     expect((await p.coop('unblock', 'CA-01', '--to', 'todo')).code).toBe(0);
     expect((await p.coop('unblock', 'CA-01', '--to', 'merged')).code).toBe(2);
   });
+});
+
+describe('coop mode (CA-46)', () => {
+  beforeEach(() => {
+    p = testProject();
+  });
+
+  it('shows and sets the mode, and refuses an unknown one', async () => {
+    expect((await p.coop('mode')).out).toContain('Work mode: Safe (safe)');
+    expect((await p.coop('mode', 'turbo-plus')).out).toBe(
+      'Work mode: Turbo plus (turbo_plus) — no tests, no reviews, merged as soon as handed in.\n',
+    );
+    expect(JSON.parse((await p.coop('mode', '--json')).out)).toMatchObject({ mode: 'turbo_plus' });
+    const wrong = await p.coop('mode', 'fast');
+    expect(wrong.code).toBe(2);
+    expect(wrong.err).toContain('safe, no_tests, turbo_auto, turbo, turbo_plus');
+    expect((await p.coop('mode')).out).toContain('turbo_plus');
+  });
+
+  it('turbo_plus: take, worktree, commit and submit end merged in the main checkout', async () => {
+    writeFileSync(join(p.root, '.git', 'info', 'exclude'), '/.coop/\n');
+    await p.coop('mode', 'turbo_plus');
+    const file = p.task('CA-01');
+    await p.coop('take', 'CA-01', '--as', 'claude-code');
+    expect((await p.coop('worktree', 'CA-01', '--branch', 'feat/x')).code).toBe(0);
+    const wt = front(file).worktree as string;
+    writeFileSync(join(wt, 'x.txt'), 'x');
+    const early = await p.coop('submit', 'CA-01', '--as', 'claude-code');
+    expect(early.code).toBe(1);
+    expect(early.err).toContain('commit them on the task');
+    p.git('-C', wt, 'add', 'x.txt');
+    p.git('-C', wt, 'commit', '-q', '-m', 'feat: x');
+    const done = await p.coopIn(wt, 'submit', 'CA-01', '--as', 'claude-code');
+    expect(done.out).toMatch(
+      /CA-01 was merged into the main checkout as \w+; nothing was pushed\./,
+    );
+    expect(existsSync(join(p.root, 'x.txt'))).toBe(true);
+    expect(front(file).merged).toBeTruthy();
+  }, 30_000);
 });

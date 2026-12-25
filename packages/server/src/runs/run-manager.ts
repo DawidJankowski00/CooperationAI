@@ -285,6 +285,7 @@ export class RunManager {
         taskTitle: task.title,
         projectRoot: project.root,
         worktree: task.worktree,
+        workMode: project.config.workMode,
       });
 
     const permissionFlags = project.config.runs.permissionFlags[agentId] ?? [];

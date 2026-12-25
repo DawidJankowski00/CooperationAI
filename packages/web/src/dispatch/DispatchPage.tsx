@@ -395,6 +395,7 @@ export function DispatchPage() {
                   taskTitle: task.title,
                   projectRoot: current.projectPath,
                   worktree: task.worktree,
+                  workMode: current.workMode,
                 });
                 const deepLink = buildDesktopDeepLink(pairing.agent, prompt, {
                   folder: task.worktree ?? current.projectPath,

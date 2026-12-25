@@ -450,4 +450,27 @@ export const pl: Messages = {
   'skills.remove': 'Usuń',
   'skills.removeOne': 'Usuń {name}',
   'skills.removed': 'Usunięto {name}.',
+  'nav.settings': 'Ustawienia',
+  'settings.title': 'Ustawienia',
+  'workMode.title': 'Tryb pracy',
+  'workMode.intro':
+    'Jak rygorystyczna jest praca w tym projekcie. Działa od razu dla agentów, którzy biorą, oddają albo przeglądają zadanie; zadania czekające już na review nadal je dostaną.',
+  'workMode.safe':
+    'Agenci uruchamiają testy, każde zadanie przegląda inna rodzina modeli, scalasz Ty.',
+  'workMode.no_tests':
+    'Agenci piszą testy, ale ich nie uruchamiają, żeby nie obciążać komputera. Każde zadanie nadal przegląda inna rodzina modeli, czytając kod. Scalasz Ty, a scalanie nie uruchamia sprawdzeń.',
+  'workMode.turbo_auto':
+    'Bez review. Agent sam decyduje, które testy uruchomić. Scalasz Ty, a scalanie uruchamia sprawdzenia.',
+  'workMode.turbo': 'Bez review i bez testów. Scalasz Ty, a scalanie nie uruchamia sprawdzeń.',
+  'workMode.turbo_plus':
+    'Bez review i bez testów, a gotowe zadanie samo scala się z głównym checkoutem. Nic nie jest wypychane. Zadanie z konfliktem czeka na Ciebie.',
+  'workMode.default': 'domyślny',
+  'workMode.save': 'Zapisz tryb',
+  'workMode.saved': 'Tryb pracy: {mode}.',
+  'workMode.confirmAutoMerge':
+    'W trybie Turbo plus kod agentów trafia do głównego checkoutu bez testów, bez review i bez Twojego kliknięcia. Włączyć?',
+  'workMode.noReview': 'bez review',
+  'workMode.tests.never': 'testy nieuruchomione',
+  'workMode.tests.agent': 'testy wybrane przez agenta',
+  'task.field.workMode': 'Oddane w trybie',
 };

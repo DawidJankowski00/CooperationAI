@@ -133,8 +133,9 @@ blocked_reason:
 3. Two tasks whose `files` overlap are not in progress at the same time (warning on the page, refusal in `take` unless the owner overrides).
 4. **The reviewer's model family differs from the author's.** The family comes from the agent's declaration at `hello` (Antigravity and OpenCode can run several model families, so the session says which one it runs); the adapter supplies the default.
 5. One repair round only (as in JustMakeAwsomeCv): round 2 checks only the answers to round 1; anything still open makes the task `blocked` and the owner decides.
-6. Only the owner merges (button on the page, or an agent the owner told to).
+6. Only the owner merges (button on the page, or an agent the owner told to); choosing the mode Turbo plus is the owner's standing decision to merge what is handed in (rule 8).
 7. Every status change is appended to `.coop/events.jsonl` (who, when, from, to) — the page's history and the source of "who is doing what".
+8. The owner can relax rules 4–6 per project with a **work mode** (`workMode`, CA-46): `safe` (default, all rules), `no_tests` (tests not run), `turbo_auto` (no review, the agent decides about tests), `turbo` (no review, no tests), `turbo_plus` (as `turbo`, and a task merges when it is handed in; never pushed). The task keeps the mode in `work_mode`. A review that does take place always follows rule 4.
 
 ### 4.4 Progress maths
 
@@ -171,7 +172,7 @@ Owner control: the setting *"tasks created by agents need my approval"* (off by 
 5. **Dispatch** — the ready tasks and the free agents side by side; the owner picks pairs, the page shows what each choice breaks (overlapping files, family rule) and gives one prompt per agent to paste (desktop apps) — phase 2 adds *Start* for CLI agents.
 6. **Issues** — open issues with the import label, *import* / *import all*, link between task and issue.
 7. **Skills** — skills installed per agent tool, where they came from (own, trusted source and pinned version, proposal), proposals waiting for a click, requests from agents.
-8. **Settings** — project (prefix, tasks folder, areas, checks to run before merge), agents, review policy, trusted skill sources, GitHub issue options, language and theme.
+8. **Settings** — work mode (§4.3 rule 8), project (prefix, tasks folder, areas, checks to run before merge), agents, review policy, trusted skill sources, GitHub issue options, language and theme.
 
 Live updates come from server-sent events: an agent changing a task file shows on the page within a second.
 
@@ -382,6 +383,11 @@ graph LR
   CA09 --> CA33[CA-33 Desktop apps]
   CA33 --> CA35[CA-35 Notifications wiring]
   CA09 --> CA36[CA-36 Open in app]
+  CA45[CA-45 Worktree location] --> CA46[CA-46 Work modes]
+  CA46 --> CA47[CA-47 Settings page]
+  CA46 --> CA48[CA-48 Cockpit]
+  CA47 --> CA49[CA-49 Shortcut and updates]
+  CA48 --> CA49
 ```
 
 ## 16. Open questions (owner)

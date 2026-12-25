@@ -6,6 +6,7 @@ import type {
   Task,
   TaskState,
   Waits,
+  WorkMode,
 } from '@cooperationai/core';
 import {
   API_BASE,
@@ -171,6 +172,7 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
       return {
         projectName: about.name,
         projectPath: about.path,
+        workMode: about.workMode,
         task: detail.task,
         state: detail.state,
         waits: detail.waits,
@@ -194,6 +196,7 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
       return {
         projectName: about.name,
         projectPath: about.path,
+        workMode: about.workMode,
         tasks: tasksRes.tasks,
         agents: agentsRes.agents,
       };
@@ -362,6 +365,15 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         target,
         fetcher,
       );
+    },
+    async setWorkMode(projectId, mode) {
+      const result = await mutateJson<{ mode: WorkMode }>(
+        'PUT',
+        `/projects/${encodeURIComponent(projectId)}/settings/work-mode`,
+        { mode },
+        fetcher,
+      );
+      return result.mode;
     },
     getAutoDispatch(projectId) {
       return getJson<AutoDispatchStatus>(

@@ -9,6 +9,7 @@
 - **Graph** — dependency graph coloured by state, critical path, epics, zoom/fit, click any task to open it.
 - **Dispatch** — ready tasks, file-overlap warnings, prompts to copy, **Open in app**, **Start** for CLI agents, **Auto-dispatch**, inbox for agent-proposed tasks, and planning prompts.
 - **Runs** — run history and metrics per agent and per task (duration, results, review rounds, tokens when reported).
+- **Settings** — the work mode of the project.
 
 ## Handing a task to an agent
 
@@ -29,6 +30,23 @@
 
    The same panel removes worktrees one by one or all unused ones (merged tasks and leftover folders). A worktree with uncommitted changes, an open task or a running agent is kept, and branches are never deleted.
 
+## Work modes: how strict the work is
+
+On **Settings → Work mode** (or `coop mode turbo`) you choose, per project:
+
+| Mode | Tests | Review by another family | Merge |
+|------|-------|--------------------------|-------|
+| **Safe** (default) | agents run them | yes | you; runs the checks |
+| **No tests** | written, not run | yes, by reading | you; no checks |
+| **Turbo auto** | the agent decides | no | you; runs the checks |
+| **Turbo** | written, not run | no | you; no checks |
+| **Turbo plus** | written, not run | no | by itself, when the agent hands the task in; no checks |
+
+- A change applies at once, also to agents already connected. A task that already waits for a review still gets it.
+- Turbo plus merges into the branch your main checkout is on and never pushes. Uncommitted work is refused at hand-in. With a conflict, or while you have uncommitted changes in the main checkout, nothing is merged: the task stays `done` for you, with the reason in its history.
+- The task page shows the mode a task was handed in under ("not reviewed", "tests not run").
+- Run `coop connect` once in projects connected before this version, so agents get the new rules.
+
 ## The cross-family review rule
 
 - Every task goes through `todo → in_progress → review → done` (with at most one `repair` round before `blocked` for an owner decision).
@@ -37,10 +55,10 @@
 
 ## Merging from the page
 
-Only the owner merges tasks into `main`. When a task reaches `done`:
+Only the owner merges tasks into `main` (in Turbo plus a handed-in task merges by itself). When a task reaches `done`:
 1. Open the task page (or **Progress → Your move**).
 2. Click **Merge**.
-3. CooperationAI runs the project's `checks` (from `.coop/config.json`, default `pnpm check`), merges with `--no-ff`, records the commit SHA in `merged:`, removes the task worktree, and closes any linked GitHub issue. If any check fails, the merge is blocked and the output is shown.
+3. CooperationAI runs the project's `checks` (not in No tests, Turbo and Turbo plus) (from `.coop/config.json`, default `pnpm check`), merges with `--no-ff`, records the commit SHA in `merged:`, removes the task worktree, and closes any linked GitHub issue. If any check fails, the merge is blocked and the output is shown.
 
 ## Auto-dispatch (off by default)
 

@@ -445,6 +445,28 @@ export const en = {
   'skills.remove': 'Remove',
   'skills.removeOne': 'Remove {name}',
   'skills.removed': 'Removed {name}.',
+  'nav.settings': 'Settings',
+  'settings.title': 'Settings',
+  'workMode.title': 'Work mode',
+  'workMode.intro':
+    'How strict the work on this project is. It applies at once to agents that take, hand in or review a task; tasks already waiting for a review still get it.',
+  'workMode.safe': 'Agents run tests, another model family reviews every task, you merge.',
+  'workMode.no_tests':
+    'Agents write tests but do not run them, to spare this computer. Another model family still reviews every task, by reading. You merge, and merging runs no checks.',
+  'workMode.turbo_auto':
+    'No reviews. The agent decides which tests to run. You merge, and merging runs the checks.',
+  'workMode.turbo': 'No reviews and no tests. You merge, and merging runs no checks.',
+  'workMode.turbo_plus':
+    'No reviews and no tests, and a finished task is merged into the main checkout by itself. Nothing is pushed. A task that conflicts waits for you.',
+  'workMode.default': 'default',
+  'workMode.save': 'Save the mode',
+  'workMode.saved': 'Work mode: {mode}.',
+  'workMode.confirmAutoMerge':
+    'With Turbo plus the code of agents gets into the main checkout without tests, without a review and without your click. Turn it on?',
+  'workMode.noReview': 'not reviewed',
+  'workMode.tests.never': 'tests not run',
+  'workMode.tests.agent': 'tests chosen by the agent',
+  'task.field.workMode': 'Handed in under',
 } as const;
 
 export type MessageKey = keyof typeof en;

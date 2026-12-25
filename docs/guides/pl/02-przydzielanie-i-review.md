@@ -9,6 +9,7 @@
 - **Graf** — graf zależności z kolorami stanów, ścieżką krytyczną, epikami, zoom/dopasowanie i podglądem szczegółów po kliknięciu.
 - **Przydzielanie (Dispatch)** — gotowe zadania (`READY`), ostrzeżenia o nakładających się plikach, prompty do skopiowania, **Otwórz w aplikacji**, **Uruchom** dla agentów CLI, **Auto-przydzielanie**, skrzynka propozycji od agentów oraz prompty do planowania.
 - **Uruchomienia (Runs)** — historia uruchomień i metryki per agent i per zadanie (czas trwania, wyniki, rundy review, tokeny gdy narzędzie je raportuje).
+- **Ustawienia** — tryb pracy projektu.
 
 ## Przekazywanie zadania agentowi
 
@@ -29,6 +30,23 @@
 
    Ten sam panel usuwa worktree pojedynczo albo wszystkie nieużywane (scalone zadania i pozostałe foldery). Worktree z niezatwierdzonymi zmianami, otwartym zadaniem albo działającym agentem zostaje, a gałęzie nigdy nie są usuwane.
 
+## Tryby pracy: jak rygorystyczna jest praca
+
+W **Ustawienia → Tryb pracy** (albo `coop mode turbo`) wybierasz dla każdego projektu:
+
+| Tryb | Testy | Review innej rodziny | Scalanie |
+|------|-------|----------------------|----------|
+| **Safe** (domyślny) | agenci je uruchamiają | tak | Ty; uruchamia sprawdzenia |
+| **No tests** | napisane, nieuruchomione | tak, przez czytanie kodu | Ty; bez sprawdzeń |
+| **Turbo auto** | decyduje agent | nie | Ty; uruchamia sprawdzenia |
+| **Turbo** | napisane, nieuruchomione | nie | Ty; bez sprawdzeń |
+| **Turbo plus** | napisane, nieuruchomione | nie | samo, gdy agent odda zadanie; bez sprawdzeń |
+
+- Zmiana działa od razu, także dla podłączonych agentów. Zadanie, które już czeka na review, nadal je dostanie.
+- Turbo plus scala do gałęzi, na której stoi główny checkout, i nigdy nie wypycha. Oddanie z niezatwierdzonymi zmianami jest odrzucane. Przy konflikcie albo gdy masz niezatwierdzone zmiany w głównym checkoucie, nic się nie scala: zadanie zostaje jako `done` dla Ciebie, z powodem w historii.
+- Strona zadania pokazuje tryb, w którym je oddano („bez review”, „testy nieuruchomione”).
+- W projektach podłączonych przed tą wersją uruchom raz `coop connect`, żeby agenci dostali nowe zasady.
+
 ## Zasada review innej rodziny modeli
 
 - Każde zadanie przechodzi cykl `todo → in_progress → review → done` (z maksymalnie jedną rundą `repair`, zanim trafi do `blocked` po decyzję właściciela).
@@ -37,10 +55,10 @@
 
 ## Merge ze strony
 
-Tylko właściciel merguje zadania do `main`. Gdy zadanie ma status `done`:
+Tylko właściciel merguje zadania do `main` (w trybie Turbo plus oddane zadanie scala się samo). Gdy zadanie ma status `done`:
 1. Otwórz stronę zadania (lub **Postęp → Twój ruch**).
 2. Kliknij **Scal (Merge)**.
-3. CooperationAI uruchamia lokalne sprawdzenia `checks` z `.coop/config.json` (domyślnie `pnpm check`), wykonuje `git merge --no-ff`, zapisuje SHA w polu `merged:`, usuwa worktree zadania i zamyka powiązane zgłoszenie GitHub. Jeśli któreś sprawdzenie nie przejdzie, merge jest blokowany z pełnym logiem błędu.
+3. CooperationAI uruchamia lokalne sprawdzenia `checks` (oprócz trybów No tests, Turbo i Turbo plus) z `.coop/config.json` (domyślnie `pnpm check`), wykonuje `git merge --no-ff`, zapisuje SHA w polu `merged:`, usuwa worktree zadania i zamyka powiązane zgłoszenie GitHub. Jeśli któreś sprawdzenie nie przejdzie, merge jest blokowany z pełnym logiem błędu.
 
 ## Auto-przydzielanie (domyślnie wyłączone)
 

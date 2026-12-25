@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import {
   acceptProposals,
+  actionNote,
   agentIdSchema,
   agentInbox,
   appendEvent,
@@ -15,6 +16,7 @@ import {
   declareAgent,
   defaultProjectConfig,
   eventsLogPath,
+  handInProblem,
   InvalidTaskFileError,
   listRegisteredProjects,
   markSeen,
@@ -48,6 +50,7 @@ import {
   type TaskAction,
   type TaskChanges,
   type TaskFileProblem,
+  type WorkMode,
 } from '@cooperationai/core';
 
 const TASK_FILE_NAME = /^[A-Z][A-Z0-9]*-E?\d{1,4}(-.*)?\.md$/;
@@ -94,6 +97,8 @@ export interface ProjectAbout extends ProjectSummary {
   repository: { url: string; defaultBranch: string | null } | null;
   stack: string[];
   agents: AboutAgent[];
+  /** How strict the work is (CA-46). */
+  workMode: WorkMode;
 }
 
 export class ServerActionError extends Error {
@@ -335,6 +340,7 @@ export class ProjectStore {
       repository: readGitRepository(project.root),
       stack: detectBasicStack(project.root),
       agents,
+      workMode: project.config.workMode,
     };
   }
 
@@ -661,8 +667,13 @@ export class ProjectStore {
       }
     }
 
+    const mode = project.config.workMode;
+    if (authorize(loaded.task, action, actor, all, mode).ok) {
+      const problem = await handInProblem(project, loaded.task, action);
+      if (problem) throw new ServerActionError(409, problem);
+    }
     const { task, result } = await updateTaskFile(loaded.file, (document, current) => {
-      const check = authorize(current, action, actor, all);
+      const check = authorize(current, action, actor, all, mode);
       if (!check.ok) throw new ServerActionError(409, check.reason);
       applyChanges(document, check.changes);
       return { from: current.status, changes: check.changes };
@@ -695,7 +706,7 @@ export class ProjectStore {
       note:
         action.type === 'set_status' && action.reason?.trim()
           ? `set_status: ${action.reason.trim()}`
-          : action.type,
+          : actionNote(action, task.status, mode),
     });
 
     return {

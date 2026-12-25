@@ -1,11 +1,13 @@
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { utimes } from 'node:fs/promises';
+import { join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { authorize } from '../agents/rules.js';
+import { workModePolicy } from '../config/work-mode.js';
 import { appendEvent, eventsLogPath } from '../events/event-log.js';
 import { loadProjectState, type Project } from '../project/project.js';
-import { updateTaskFile } from '../tasks/files.js';
+import { LockTimeoutError, updateTaskFile, withFileLock } from '../tasks/files.js';
 import { isMerged } from '../tasks/schema.js';
 import { applyChanges } from '../tasks/state-machine.js';
 import { removeFolder } from '../worktrees/manage.js';
@@ -42,8 +44,13 @@ export interface MergeTaskOptions {
   now?: Date;
   /** Override environment for check commands (defaults to `process.env`). */
   env?: NodeJS.ProcessEnv;
-  /** Override check commands (defaults to `project.config.checks`). */
+  /**
+   * Override check commands (default: `project.config.checks`, or none in a work mode without
+   * tests, CA-46).
+   */
   checks?: readonly string[];
+  /** Who the event log names (default `owner`; auto-merge names itself, CA-46). */
+  actor?: string;
 }
 
 async function runGit(
@@ -209,9 +216,43 @@ export async function mergeTask(
   taskId: string,
   options: MergeTaskOptions = {},
 ): Promise<MergeTaskResult> {
+  // One merge at a time in the main checkout: the owner's click and an agent handing in under
+  // Turbo plus may come from different processes. Checks can take minutes, so the lock is kept
+  // fresh; a crashed process stops refreshing it and the next merge takes it over.
+  const path = join(project.root, '.coop', 'merge');
+  try {
+    return await withFileLock(path, async () => {
+      const beat = setInterval(() => {
+        const at = new Date();
+        void utimes(`${path}.lock`, at, at).catch(() => undefined);
+      }, 5_000);
+      beat.unref();
+      try {
+        return await mergeUnderLock(project, taskId, options);
+      } finally {
+        clearInterval(beat);
+      }
+    });
+  } catch (error) {
+    if (!(error instanceof LockTimeoutError)) throw error;
+    return {
+      ok: false,
+      kind: 'refused',
+      message: 'Another merge is running in this project; try again when it has finished.',
+    };
+  }
+}
+
+async function mergeUnderLock(
+  project: Project,
+  taskId: string,
+  options: MergeTaskOptions,
+): Promise<MergeTaskResult> {
   const now = options.now ?? new Date();
   const env = options.env ?? process.env;
-  const checks = options.checks ?? project.config.checks;
+  const checks =
+    options.checks ??
+    (workModePolicy(project.config.workMode).tests === 'never' ? [] : project.config.checks);
 
   const state = loadProjectState(project);
   const wanted = taskId.trim().toUpperCase();
@@ -378,7 +419,7 @@ export async function mergeTask(
   await appendEvent(eventsLogPath(project.root), {
     at: now.toISOString(),
     type: 'merge',
-    actor: 'owner',
+    actor: options.actor ?? 'owner',
     task_id: task.id,
     from: task.status,
     to: task.status,

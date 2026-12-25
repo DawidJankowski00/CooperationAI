@@ -42,6 +42,9 @@ export function Layout() {
               <NavLink to={`/p/${encodeURIComponent(projectId)}/runs`}>
                 {t('nav.runHistory')}
               </NavLink>
+              <NavLink to={`/p/${encodeURIComponent(projectId)}/settings`}>
+                {t('nav.settings')}
+              </NavLink>
             </li>
           </ul>
         </nav>

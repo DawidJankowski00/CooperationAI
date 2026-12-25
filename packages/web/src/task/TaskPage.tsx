@@ -1,6 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
-import { rolePrompt, type Role, type TaskStatus } from '@cooperationai/core/browser';
+import {
+  rolePrompt,
+  WORK_MODE_LABELS,
+  workModePolicy,
+  type Role,
+  type TaskStatus,
+  type WorkMode,
+} from '@cooperationai/core/browser';
 
 /** What the owner can set directly: the same list as the core's SETTABLE_STATUSES (CA-44). */
 const SETTABLE_STATUSES = ['todo', 'in_progress', 'review', 'repair', 'done'] as const;
@@ -18,6 +25,15 @@ import { useI18n } from '../i18n/i18n.js';
 import { MarkdownBlocks, splitTaskBody } from './markdown.js';
 
 const FAMILIES = ['claude', 'gemini', 'gpt'] as const;
+
+/** The work mode a task was handed in under, and what it left out (CA-46). */
+function handedInUnder(mode: WorkMode, t: ReturnType<typeof useI18n>['t']): string {
+  const { review, tests } = workModePolicy(mode);
+  const parts: string[] = [WORK_MODE_LABELS[mode]];
+  if (!review) parts.push(t('workMode.noReview'));
+  if (tests !== 'required') parts.push(t(`workMode.tests.${tests}`));
+  return parts.join(' · ');
+}
 
 export function TaskPage() {
   const { t, language } = useI18n();
@@ -203,6 +219,7 @@ export function TaskPage() {
     taskTitle: task.title,
     projectRoot: current.projectPath,
     worktree: task.worktree,
+    workMode: current.workMode,
   });
 
   const onCopyPrompt = async () => {
@@ -340,6 +357,12 @@ export function TaskPage() {
               <dd>
                 <code>{task.merged}</code>
               </dd>
+            </>
+          )}
+          {task.work_mode && (
+            <>
+              <dt>{t('task.field.workMode')}</dt>
+              <dd data-work-mode={task.work_mode}>{handedInUnder(task.work_mode, t)}</dd>
             </>
           )}
           {task.blocked_reason && (
