@@ -1842,7 +1842,14 @@ describe('the checks on demand (CA-48)', { timeout: 30_000 }, () => {
   it('does not run while something merges, and says so', async () => {
     const { send, until } = await start('turbo', script('one', ''));
     let release = () => {};
-    const merging = withMergeLock(projectDir, () => new Promise<void>((r) => (release = r)));
+    let merging: Promise<unknown> = Promise.resolve();
+    // The merge must hold the lock before the checks ask for it.
+    await new Promise<void>((held) => {
+      merging = withMergeLock(projectDir, () => {
+        held();
+        return new Promise<void>((r) => (release = r));
+      });
+    });
     await send('POST', '/checks');
     const state = await until((s) => s.status !== 'running');
     release();
