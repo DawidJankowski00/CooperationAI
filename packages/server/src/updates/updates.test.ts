@@ -82,10 +82,17 @@ describe('newer version on npm (CA-49)', () => {
     hours(25);
     answer = () => Response.json({ version: '<b>9.9.9</b>' });
     expect((await checker().status()).latest).toBeNull();
+    // A strange answer does not replace the version known before.
+    hours(25);
+    answer = () => Response.json({ version: '0.3.0' });
+    await checker().status();
+    hours(25);
+    answer = () => Response.json({ version: '<b>9.9.9</b>' });
+    expect((await checker().status()).latest).toBe('0.3.0');
     // Without a version (development) npm is not asked at all.
     hours(25);
     await checker(null).status();
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(4);
   });
 
   it('starts again from a damaged file', async () => {

@@ -72,8 +72,9 @@ describe('finding or starting the server (CA-49)', () => {
 
     await writeServerRecord(env, { id: 'other', url, pid: 1 });
     expect(await findRunningServer(env)).toBeNull();
-    // An address outside this computer is never asked.
-    await writeServerRecord(env, { id: 'one', url: 'http://example.com:80', pid: 1 });
+    // Only the address coop serve listens on is asked, although this one would answer too.
+    const other = url.replace('127.0.0.1', 'localhost');
+    await writeServerRecord(env, { id: 'one', url: other, pid: 1 });
     expect(await findRunningServer(env)).toBeNull();
   });
 
