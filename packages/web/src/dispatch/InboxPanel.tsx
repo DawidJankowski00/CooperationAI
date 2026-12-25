@@ -36,6 +36,8 @@ export function InboxPanel({ projectId, revision, onChanged }: InboxPanelProps) 
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** What the owner just chose, shown while it is being saved; dropped when saving fails. */
+  const [saving, setSaving] = useState<Partial<AgentTaskApprovalSettings> | null>(null);
 
   const inbox = snapshot?.projectId === projectId ? snapshot.data : null;
   if (!inbox) return null;
@@ -60,13 +62,16 @@ export function InboxPanel({ projectId, revision, onChanged }: InboxPanelProps) 
     setBusy(true);
     setError(null);
     setMessage(null);
+    setSaving(change);
     try {
-      await api.setAgentTaskApproval(projectId, change);
+      const agentTasks = await api.setAgentTaskApproval(projectId, change);
+      setSnapshot({ projectId, data: { ...inbox, agentTasks } });
       setMessage(t('inbox.settingSaved'));
       setOwn((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      setSaving(null);
       setBusy(false);
     }
   };
@@ -85,6 +90,7 @@ export function InboxPanel({ projectId, revision, onChanged }: InboxPanelProps) 
       .filter(Boolean)
       .join(' · ');
 
+  const approval = { ...inbox.agentTasks, ...saving };
   const proposedIds = inbox.proposed.map((task) => task.id);
   const newIds = inbox.newFromAgent.map((task) => task.id);
 
@@ -213,7 +219,7 @@ export function InboxPanel({ projectId, revision, onChanged }: InboxPanelProps) 
         <label>
           <input
             type="checkbox"
-            checked={inbox.agentTasks.requireApproval}
+            checked={approval.requireApproval}
             disabled={busy}
             onChange={(e) => void setApproval({ requireApproval: e.target.checked })}
           />{' '}
@@ -222,7 +228,7 @@ export function InboxPanel({ projectId, revision, onChanged }: InboxPanelProps) 
         <label>
           <input
             type="checkbox"
-            checked={inbox.agentTasks.requireApprovalForFirstPlan}
+            checked={approval.requireApprovalForFirstPlan}
             disabled={busy}
             onChange={(e) => void setApproval({ requireApprovalForFirstPlan: e.target.checked })}
           />{' '}
