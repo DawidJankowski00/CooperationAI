@@ -4,6 +4,7 @@
 
 ## Views in the web app (`coop serve --open`)
 
+- **Cockpit** — the first page of a project: % completed, what waits for you, tasks in progress and the next five (**Show all** for the rest). Click a task to act on it in place: assign, start, copy the prompt, block, unblock, change the status, merge. In work modes other than Safe it also has **Run the checks now**: one run of the project's `checks` in the main checkout, with the output when they fail; merges wait meanwhile.
 - **About** — project summary, stack, repository link, connected agents.
 - **Progress** — overall % merged, agent cards (who is doing what, active/idle/stale), **Your move** (open questions, tasks to merge, blocked or proposed tasks), and the remaining queue.
 - **Graph** — dependency graph coloured by state, critical path, epics, zoom/fit, click any task to open it.
@@ -56,7 +57,7 @@ On **Settings → Work mode** (or `coop mode turbo`) you choose, per project:
 ## Merging from the page
 
 Only the owner merges tasks into `main` (in Turbo plus a handed-in task merges by itself). When a task reaches `done`:
-1. Open the task page (or **Progress → Your move**).
+1. Open the task in the **Cockpit** (or its own page).
 2. Click **Merge**.
 3. CooperationAI runs the project's `checks` (not in No tests, Turbo and Turbo plus) (from `.coop/config.json`, default `pnpm check`), merges with `--no-ff`, records the commit SHA in `merged:`, removes the task worktree, and closes any linked GitHub issue. If any check fails, the merge is blocked and the output is shown.
 

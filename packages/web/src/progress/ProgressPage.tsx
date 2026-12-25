@@ -17,7 +17,7 @@ const COUNT_STATES: readonly TaskState[] = [
   'blocked',
 ];
 
-const CHIP_TONE: Record<TaskState, string> = {
+export const CHIP_TONE: Record<TaskState, string> = {
   merged: 'ok',
   done: 'ok',
   review: 'warn',
@@ -391,7 +391,7 @@ function QueueTaskRow({ task }: { task: BoardTask }) {
   );
 }
 
-function ProgressBar({ percent, label }: { percent: number; label: string }) {
+export function ProgressBar({ percent, label }: { percent: number; label: string }) {
   const clamped = Math.max(0, Math.min(100, percent));
   return (
     <div

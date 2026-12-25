@@ -47,6 +47,7 @@ import {
   type ProjectStoreOptions,
   type ServerProject,
 } from './project-store.js';
+import { ChecksRunner } from './checks/checks-runner.js';
 import { AutoDispatcher } from './dispatch/index.js';
 import { RunManager, updateRunsConfig, type RunManagerOptions } from './runs/index.js';
 import {
@@ -273,6 +274,18 @@ export function createServer(options: ServerOptions = {}): CoopServer {
   const notifications = new NotificationService(store, hub, {
     ...(options.notifications ?? {}),
     ...(options.now && !options.notifications?.now ? { now: options.now } : {}),
+  });
+  const checks = new ChecksRunner({
+    now,
+    onChanged: (projectId) =>
+      hub.emit(projectId, 'config_changed', { projectId, at: now().toISOString() }),
+    onFinished: async (projectId) => {
+      const project = closed ? null : await store.getProject(projectId);
+      if (!project) return;
+      const { merged } = await autoMergeTasks(project, { now: now() });
+      if (merged.length > 0)
+        hub.emit(projectId, 'task_changed', { projectId, at: now().toISOString() });
+    },
   });
   const app = Fastify({ logger: false, forceCloseConnections: true });
   let boundPort: number | undefined;
@@ -589,6 +602,25 @@ export function createServer(options: ServerOptions = {}): CoopServer {
       }
       hub.emit(project.id, 'config_changed', { projectId: project.id, at: now().toISOString() });
       return { mode };
+    },
+  );
+
+  // The project's checks on demand (CA-48).
+  app.get<{ Params: { id: string } }>('/api/v1/projects/:id/checks', async (request, reply) => {
+    const project = await requireProject(request.params.id, reply);
+    return project ? checks.state(project.id) : undefined;
+  });
+
+  app.post<{ Params: { id: string } }>('/api/v1/projects/:id/checks', async (request, reply) => {
+    const project = await requireProject(request.params.id, reply);
+    return project ? reply.code(202).send(checks.start(project)) : undefined;
+  });
+
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/projects/:id/checks/stop',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      return project ? checks.stop(project.id) : undefined;
     },
   );
 
@@ -1409,6 +1441,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
       await Promise.allSettled([...inFlightImports]);
       await autoDispatch.stop();
       await notifications.close();
+      await checks.stopAll();
       await runs.stopAll();
       hub.close();
       await app.close();

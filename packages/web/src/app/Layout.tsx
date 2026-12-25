@@ -21,6 +21,11 @@ export function Layout() {
         <nav aria-label={t('app.mainNav')}>
           <ul className="nav-list">
             <li>
+              <NavLink end to={`/p/${encodeURIComponent(projectId)}`}>
+                {t('nav.cockpit')}
+              </NavLink>
+            </li>
+            <li>
               <NavLink to={`/p/${encodeURIComponent(projectId)}/about`}>{t('nav.about')}</NavLink>
             </li>
             <li>
@@ -38,10 +43,16 @@ export function Layout() {
             </li>
             <li>
               <NavLink to={`/p/${encodeURIComponent(projectId)}/issues`}>{t('nav.issues')}</NavLink>
+            </li>
+            <li>
               <NavLink to={`/p/${encodeURIComponent(projectId)}/skills`}>{t('nav.skills')}</NavLink>
+            </li>
+            <li>
               <NavLink to={`/p/${encodeURIComponent(projectId)}/runs`}>
                 {t('nav.runHistory')}
               </NavLink>
+            </li>
+            <li>
               <NavLink to={`/p/${encodeURIComponent(projectId)}/settings`}>
                 {t('nav.settings')}
               </NavLink>
@@ -71,7 +82,7 @@ function ProjectSwitcher({ current }: { current: string }) {
       <select
         value={known ? current : ''}
         disabled={list.length === 0}
-        onChange={(event) => void navigate(`/p/${encodeURIComponent(event.target.value)}/about`)}
+        onChange={(event) => void navigate(`/p/${encodeURIComponent(event.target.value)}`)}
       >
         {!known && <option value="" disabled />}
         {list.map((project) => (

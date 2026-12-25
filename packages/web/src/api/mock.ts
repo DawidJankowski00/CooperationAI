@@ -16,6 +16,7 @@ import {
   type RunHistory,
   type RunRecord,
   type AutoDispatchStatus,
+  type ChecksState,
   type WorktreesView,
   type RunsConfig,
   type TaskDetailSnapshot,
@@ -766,6 +767,15 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
     projects.map((p) => [p.id, mockWorktrees(p.id)]),
   );
   const modeByProject = new Map<string, WorkMode>(projects.map((p) => [p.id, p.workMode]));
+  let checksState: ChecksState = {
+    status: 'idle',
+    startedAt: null,
+    finishedAt: null,
+    commit: null,
+    current: null,
+    results: [],
+    message: null,
+  };
   let nextMockId = 10;
   let nextRunSeq = 1;
 
@@ -1377,6 +1387,23 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
         view: structuredClone(view),
       });
     },
+    // The example data: the checks pass at once.
+    getChecks: (projectId) =>
+      Promise.resolve(modeByProject.has(projectId) ? structuredClone(checksState) : null),
+    startChecks: () => {
+      const at = new Date().toISOString();
+      checksState = {
+        status: 'passed',
+        startedAt: at,
+        finishedAt: at,
+        commit: 'abc1234',
+        current: null,
+        results: [{ command: 'pnpm check', exitCode: 0, output: 'ok' }],
+        message: null,
+      };
+      return Promise.resolve(structuredClone(checksState));
+    },
+    stopChecks: () => Promise.reject(new ApiError('No checks are running.', 409)),
     getAutoDispatch: (projectId) => {
       const auto = autoByProject.get(projectId);
       return Promise.resolve(auto ? structuredClone(auto) : null);

@@ -31,6 +31,7 @@ import {
   type RunLogResponse,
   type RunRecord,
   type AutoDispatchStatus,
+  type ChecksState,
   type WorktreesView,
   type RunsConfig,
   type RunHistory,
@@ -374,6 +375,25 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         fetcher,
       );
       return result.mode;
+    },
+    getChecks(projectId) {
+      return getJson<ChecksState>(`/projects/${encodeURIComponent(projectId)}/checks`, fetcher);
+    },
+    startChecks(projectId) {
+      return mutateJson<ChecksState>(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/checks`,
+        {},
+        fetcher,
+      );
+    },
+    stopChecks(projectId) {
+      return mutateJson<ChecksState>(
+        'POST',
+        `/projects/${encodeURIComponent(projectId)}/checks/stop`,
+        {},
+        fetcher,
+      );
     },
     getAutoDispatch(projectId) {
       return getJson<AutoDispatchStatus>(

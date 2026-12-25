@@ -110,10 +110,10 @@ test.describe('theme', () => {
 test.describe('projects', () => {
   test('/ opens the first project, and the switcher changes project', async ({ page }) => {
     await page.goto('/');
-    await expect(page).toHaveURL(/\/p\/cooperationai\/about$/);
+    await expect(page).toHaveURL(/\/p\/cooperationai$/);
     await settings(page).project.selectOption('demo-shop');
-    await expect(page).toHaveURL(/\/p\/demo-shop\/about$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'About Demo shop' })).toBeVisible();
+    await expect(page).toHaveURL(/\/p\/demo-shop$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Demo shop: cockpit' })).toBeVisible();
   });
 
   test('an unknown project says so and links back', async ({ page }) => {
@@ -122,7 +122,7 @@ test.describe('projects', () => {
       'There is no project "nope" on this computer.',
     );
     await page.getByRole('link', { name: 'Go to the first project' }).click();
-    await expect(page).toHaveURL(/\/p\/cooperationai\/about$/);
+    await expect(page).toHaveURL(/\/p\/cooperationai$/);
   });
 });
 
@@ -157,6 +157,7 @@ test.describe('keyboard and names', () => {
     expect(names).toEqual([
       'a:Skip to content',
       'select:Project',
+      'a:Cockpit',
       'a:About',
       'a:Progress',
       'a:Graph',

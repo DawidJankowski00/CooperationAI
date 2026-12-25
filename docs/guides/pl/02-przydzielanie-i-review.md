@@ -4,6 +4,7 @@
 
 ## Widoki w aplikacji webowej (`coop serve --open`)
 
+- **Kokpit** — pierwsza strona projektu: % ukończenia, co czeka na Ciebie, zadania w toku i pięć następnych (**Pokaż wszystkie** po resztę). Kliknij zadanie, żeby działać na miejscu: przydzielić, uruchomić, skopiować prompt, zablokować, odblokować, zmienić status, scalić. W trybach pracy innych niż Safe jest też **Uruchom sprawdzenia teraz**: jedno uruchomienie `checks` projektu w głównym checkoucie, z wynikiem, gdy nie przejdą; scalanie wtedy czeka.
 - **O projekcie** — podsumowanie projektu, wykryty stack, link do repozytorium, podłączeni agenci.
 - **Postęp** — procent zmergowanych zadań, karty agentów (kto co robi: aktywny / wolny / nieaktywny), sekcja **Twój ruch** (otwarte pytania, zadania do merge, zablokowane lub proponowane) oraz kolejka pozostałych zadań.
 - **Graf** — graf zależności z kolorami stanów, ścieżką krytyczną, epikami, zoom/dopasowanie i podglądem szczegółów po kliknięciu.
@@ -56,7 +57,7 @@ W **Ustawienia → Tryb pracy** (albo `coop mode turbo`) wybierasz dla każdego 
 ## Merge ze strony
 
 Tylko właściciel merguje zadania do `main` (w trybie Turbo plus oddane zadanie scala się samo). Gdy zadanie ma status `done`:
-1. Otwórz stronę zadania (lub **Postęp → Twój ruch**).
+1. Otwórz zadanie w **Kokpicie** (lub jego stronę).
 2. Kliknij **Scal (Merge)**.
 3. CooperationAI uruchamia lokalne sprawdzenia `checks` (oprócz trybów No tests, Turbo i Turbo plus) z `.coop/config.json` (domyślnie `pnpm check`), wykonuje `git merge --no-ff`, zapisuje SHA w polu `merged:`, usuwa worktree zadania i zamyka powiązane zgłoszenie GitHub. Jeśli któreś sprawdzenie nie przejdzie, merge jest blokowany z pełnym logiem błędu.
 

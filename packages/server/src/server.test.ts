@@ -7,13 +7,16 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import http, { createServer as createNetServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { COOP_CONFIG_DIR_ENV, registerProject } from '@cooperationai/core';
+import { COOP_CONFIG_DIR_ENV, registerProject, withMergeLock } from '@cooperationai/core';
 import { TOKEN_HEADER } from './security.js';
+import type { ChecksState } from './checks/checks-runner.js';
+import { isPidAlive } from './runs/process-tree.js';
 import { createServer, type CoopServer } from './server.js';
 
 let tempRoot: string;
@@ -1611,5 +1614,119 @@ describe('work mode (CA-46)', () => {
     expect(detail.events.map((e: { note: string }) => e.note)).toContain(
       'submit: no review (turbo_plus)',
     );
+  });
+});
+
+describe('the checks on demand (CA-48)', { timeout: 30_000 }, () => {
+  /** A check that runs a small script, so quoting is the same in every shell. */
+  const script = (name: string, code: string) => {
+    write(projectDir, `scripts/${name}.mjs`, code);
+    return `node scripts/${name}.mjs`;
+  };
+  const start = async (workMode: string, ...checks: string[]) => {
+    write(projectDir, '.coop/config.json', JSON.stringify({ prefix: 'CA', workMode, checks }));
+    const { port, token } = await startTestServer();
+    const send = async (method: string, path: string, auth = true) => {
+      const res = await fetch(`http://127.0.0.1:${port}/api/v1/projects/demo${path}`, {
+        method,
+        headers: auth ? { 'x-coop-token': token } : {},
+      });
+      return { status: res.status, json: (await res.json()) as ChecksState & { error?: string } };
+    };
+    const until = async (done: (s: ChecksState) => boolean) => {
+      for (let i = 0; i < 400; i++) {
+        const { json } = await send('GET', '/checks');
+        if (done(json)) return json;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      throw new Error('the checks did not get there');
+    };
+    return { send, until };
+  };
+
+  it('runs them in order in the main checkout and stops at the first that fails', async () => {
+    const { send, until } = await start(
+      'turbo',
+      script(
+        'one',
+        "import { existsSync } from 'node:fs'; console.log(existsSync('package.json'))",
+      ),
+      script('two', "console.error('BOOM'); process.exit(3)"),
+      script('three', "import { writeFileSync } from 'node:fs'; writeFileSync('three.txt', '')"),
+    );
+    expect((await send('GET', '/checks')).json.status).toBe('idle');
+    expect((await send('POST', '/checks', false)).status).toBe(401);
+    expect(await send('POST', '/checks')).toMatchObject({
+      status: 202,
+      json: { status: 'running' },
+    });
+    expect((await send('POST', '/checks')).status).toBe(409);
+    const state = await until((s) => s.status !== 'running');
+    expect(state).toMatchObject({
+      status: 'failed',
+      current: null,
+      results: [
+        { exitCode: 0, output: 'true' },
+        { exitCode: 3, output: 'BOOM' },
+      ],
+    });
+    expect(existsSync(join(projectDir, 'three.txt'))).toBe(false);
+  });
+
+  it('stopping ends the process the check started; no checks is said clearly', async () => {
+    const { send, until } = await start(
+      'turbo',
+      script(
+        'long',
+        "import { writeFileSync } from 'node:fs'; writeFileSync('pid.txt', String(process.pid)); setInterval(() => {}, 1000)",
+      ),
+    );
+    await send('POST', '/checks');
+    const pidFile = join(projectDir, 'pid.txt');
+    await until(() => existsSync(pidFile) && readFileSync(pidFile, 'utf8') !== '');
+    const pid = Number(readFileSync(pidFile, 'utf8'));
+    expect(isPidAlive(pid)).toBe(true);
+    expect((await send('POST', '/checks/stop')).json.status).toBe('stopped');
+    expect(isPidAlive(pid)).toBe(false);
+    expect((await send('POST', '/checks/stop')).status).toBe(409);
+
+    write(projectDir, '.coop/config.json', JSON.stringify({ prefix: 'CA', checks: [] }));
+    const none = await send('POST', '/checks');
+    expect(none.status).toBe(409);
+    expect(none.json.error).toContain('no checks');
+  });
+
+  it('afterwards merges what was handed in under Turbo plus and had to wait', async () => {
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: projectDir, stdio: ['ignore', 'pipe', 'pipe'] });
+    const { send } = await start('turbo_plus', script('one', ''));
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'user.name', 'T');
+    write(projectDir, '.gitignore', '.coop\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'init');
+    git('checkout', '-q', '-b', 'feat/one');
+    write(projectDir, 'shipped.txt', 'x');
+    git('add', '.');
+    git('commit', '-q', '-m', 'feat: one');
+    git('checkout', '-q', 'main');
+    makeTask('CA-05', { status: 'done', work_mode: 'turbo_plus', branch: 'feat/one' });
+    await send('POST', '/checks');
+    await expect
+      .poll(() => existsSync(join(projectDir, 'shipped.txt')), { timeout: 15_000 })
+      .toBe(true);
+  });
+
+  it('does not run while something merges, and says so', async () => {
+    const { send, until } = await start('turbo', script('one', ''));
+    let release = () => {};
+    const merging = withMergeLock(projectDir, () => new Promise<void>((r) => (release = r)));
+    await send('POST', '/checks');
+    const state = await until((s) => s.status !== 'running');
+    release();
+    await merging;
+    expect(state).toMatchObject({ status: 'failed', results: [] });
+    expect(state.message).toContain('Another merge');
   });
 });
