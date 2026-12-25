@@ -1695,6 +1695,28 @@ describe('the checks on demand (CA-48)', { timeout: 30_000 }, () => {
     expect(none.json.error).toContain('no checks');
   });
 
+  it('afterwards merges what was handed in under Turbo plus and had to wait', async () => {
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: projectDir, stdio: ['ignore', 'pipe', 'pipe'] });
+    const { send } = await start('turbo_plus', script('one', ''));
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'user.name', 'T');
+    write(projectDir, '.gitignore', '.coop\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'init');
+    git('checkout', '-q', '-b', 'feat/one');
+    write(projectDir, 'shipped.txt', 'x');
+    git('add', '.');
+    git('commit', '-q', '-m', 'feat: one');
+    git('checkout', '-q', 'main');
+    makeTask('CA-05', { status: 'done', work_mode: 'turbo_plus', branch: 'feat/one' });
+    await send('POST', '/checks');
+    await expect
+      .poll(() => existsSync(join(projectDir, 'shipped.txt')), { timeout: 15_000 })
+      .toBe(true);
+  });
+
   it('does not run while something merges, and says so', async () => {
     const { send, until } = await start('turbo', script('one', ''));
     let release = () => {};

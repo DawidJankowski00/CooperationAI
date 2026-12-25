@@ -160,6 +160,7 @@ Owner control: the setting *"tasks created by agents need my approval"* (off by 
 
 ## 5. Web app — views
 
+0. **Cockpit** (`/p/<id>`, the first page, CA-48) — % completed, what waits for the owner, tasks in progress and the next five; a task opens in place with every action its status allows; "run the checks now" in work modes without tests.
 1. **About** — project name and description (from `.coop/plan.md` and the README), repository link and default branch, detected stack, connected agents with their families and how each connects (MCP or files), the rules in short, "Connect another agent" with the sentence to paste.
 2. **Progress** (the main view, like today's `PROGRESS.html`, but live):
    - top: **who is doing what** — one card per agent: *writing CA-02 · 40 min*, *reviewing CA-03*, *free — can take a ready task*, *stale*;
