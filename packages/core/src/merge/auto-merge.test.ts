@@ -177,10 +177,11 @@ describe('Turbo plus: merged when handed in (CA-46)', { timeout: 30_000 }, () =>
 
   it('waits for a dependency that is not merged', async () => {
     setMode('turbo_plus');
-    addTask('CA-01', 'b.txt', 'one\n');
-    addTask('CA-02', 'c.txt', 'two\n', { depends_on: '[CA-01]' });
-    expect((await submit('CA-02')).merged).toEqual([]);
-    expect((await submit('CA-01')).merged.map((m) => m.id)).toEqual(['CA-01', 'CA-02']);
+    // The one that waits comes first in the list, so the order alone cannot make this pass.
+    addTask('CA-01', 'b.txt', 'one\n', { depends_on: '[CA-02]' });
+    addTask('CA-02', 'c.txt', 'two\n');
+    expect(await submit('CA-01')).toEqual({ merged: [], waiting: [] });
+    expect((await submit('CA-02')).merged.map((m) => m.id)).toEqual(['CA-02', 'CA-01']);
   });
 });
 
