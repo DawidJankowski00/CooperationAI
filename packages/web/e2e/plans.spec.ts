@@ -82,6 +82,73 @@ test.describe('Dispatch: tasks from agents and planning (example data)', () => {
   });
 });
 
+test.describe('Checkboxes while saving (live server, CA-50)', () => {
+  for (const { region, name, path } of [
+    {
+      region: 'From agents',
+      name: 'Tasks created by agents need my approval',
+      path: 'agent-tasks',
+    },
+    { region: 'Auto-dispatch', name: 'Claude Code', path: 'auto-dispatch' },
+  ]) {
+    test(`${region}: the new value at once, the saved one again after an error`, async ({
+      page,
+    }) => {
+      const tempRoot = mkdtempSync(join(tmpdir(), 'coop-checkbox-e2e-'));
+      const projectDir = join(tempRoot, 'shop');
+      mkdirSync(join(projectDir, '.coop', 'tasks'), { recursive: true });
+      writeFileSync(
+        join(projectDir, '.coop', 'config.json'),
+        JSON.stringify({ prefix: 'SH', tasksDir: '.coop/tasks', planFile: '.coop/plan.md' }),
+      );
+      const registry = {
+        homeDir: join(tempRoot, 'home'),
+        env: { [COOP_CONFIG_DIR_ENV]: join(tempRoot, 'config') },
+      };
+      await registerProject({ id: 'shop', name: 'Shop', path: projectDir }, registry);
+      const server = createServer({ port: 0, registry, webDistDir: webDistLiveDir });
+      try {
+        const { url } = await server.start();
+        // The answer to a save waits until the test lets it go.
+        let answer: (ok: boolean) => void = () => {};
+        await page.route(`**/settings/${path}`, async (route) => {
+          const ok = await new Promise<boolean>((done) => (answer = done));
+          if (ok) return route.continue();
+          return route.fulfill({ status: 500, json: { error: 'disk full' } });
+        });
+        await page.goto(`${url}/p/shop/dispatch`);
+        const panel = page.getByRole('region', { name: region });
+        const box = panel.getByRole('checkbox', { name });
+        await expect(box).not.toBeChecked();
+
+        let sent = page.waitForRequest(`**/settings/${path}`);
+        await box.click();
+        await sent;
+        await expect(box).toBeDisabled();
+        await expect(box).toBeChecked();
+        answer(false);
+        await expect(panel.getByRole('alert')).toBeVisible();
+        await expect(box).toBeEnabled();
+        await expect(box).not.toBeChecked();
+
+        sent = page.waitForRequest(`**/settings/${path}`);
+        await box.click();
+        await sent;
+        await expect(box).toBeDisabled();
+        await expect(box).toBeChecked();
+        answer(true);
+        await expect(box).toBeEnabled();
+        await expect(box).toBeChecked();
+        await page.reload();
+        await expect(box).toBeChecked();
+      } finally {
+        await server.close();
+        rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+      }
+    });
+  }
+});
+
 test.describe('First plan from an agent, accepted on the page (live server)', () => {
   test('the coop-plan example goes through coop_plan as proposals; Accept all makes them todo (DoD)', async ({
     page,
