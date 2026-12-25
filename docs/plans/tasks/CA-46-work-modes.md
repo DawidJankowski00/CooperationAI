@@ -18,7 +18,7 @@ estimate: 1.5d
 branch: feat/work-modes
 worktree: C:\dev\CooperationAI-wt\CA-46
 round: 1
-merged:
+merged: d58c862
 issue:
 blocked_reason:
 ---
