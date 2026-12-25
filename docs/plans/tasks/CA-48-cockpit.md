@@ -18,7 +18,7 @@ estimate: 1.5d
 branch: feat/cockpit
 worktree: C:\dev\CooperationAI-wt\CA-48
 round: 1
-merged:
+merged: 22d8744
 issue:
 blocked_reason:
 ---

@@ -5,18 +5,18 @@ area: Core, server, web app
 kind: task
 parent:
 origin: owner
-status: todo
+status: in_progress
 assignee:
-author: 
-author_family: 
+author: claude-code
+author_family: claude
 reviewer:
 reviewer_family:
 depends_on: [CA-46]
 blocked_by: []
 files: [packages/core/src/config/**, packages/server/src/**, packages/web/**, docs/guides/**]
 estimate: 1d
-branch: 
-worktree: 
+branch: feat/settings-page
+worktree: C:\dev\CooperationAI-wt\CA-47
 round: 0
 merged:
 issue:
