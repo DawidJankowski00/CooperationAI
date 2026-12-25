@@ -33,9 +33,11 @@ import {
   freeBytes,
   listTaskWorktrees,
   moveTaskWorktrees,
-  readWorktreesDir,
+  readDefaultWorktreesDir,
+  readWorktreesSetting,
   RegistryError,
   removeTaskWorktrees,
+  setDefaultWorktreesDir,
   setWorktreesDir,
   worktreesFolder,
   type Actor,
@@ -134,10 +136,15 @@ const unblockBody = z.object({
 });
 
 const worktreesBody = z.object({
-  /** Full path of the folder for new worktrees; null = next to the repository. */
+  /** Full path of the project's own folder for worktrees; null = the default of this computer. */
   dir: z.string().max(1000).nullable(),
   /** Also move the worktrees of open tasks there. */
   moveExisting: z.boolean().default(false),
+});
+
+const computerBody = z.strictObject({
+  /** Full path of the default folder for new worktrees; null = next to each repository. */
+  worktreesDir: z.string().max(1000).nullable(),
 });
 
 const removeWorktreesBody = z.union([
@@ -501,25 +508,30 @@ export function createServer(options: ServerOptions = {}): CoopServer {
 
   // Worktrees (CA-45): where they go on this machine (kept in the machine registry), the list,
   // moving them to the chosen folder and removing the ones no longer needed.
-  const manageOptions = async (project: ServerProject) => ({
-    worktreesDir: await readWorktreesDir(project.root, store.registryOptions),
-    busyPaths: runs
-      .listRuns(project)
-      .filter((r) => r.status === 'running')
-      .map((r) => r.cwd),
-    now: now(),
-  });
+  const manageOptions = async (project: ServerProject) => {
+    const { own, machine } = await readWorktreesSetting(project.root, store.registryOptions);
+    return {
+      ownDir: own,
+      worktreesDir: own ?? machine,
+      machineDir: machine,
+      busyPaths: runs
+        .listRuns(project)
+        .filter((r) => r.status === 'running')
+        .map((r) => r.cwd),
+      now: now(),
+    };
+  };
   const worktreesView = async (project: ServerProject) => {
     const options = await manageOptions(project);
     const folder = worktreesFolder(project.root, options.worktreesDir);
-    const defaultFolder = worktreesFolder(project.root);
+    const defaultFolder = worktreesFolder(project.root, options.machineDir);
     const [free, defaultFree, worktrees] = await Promise.all([
       freeBytes(folder),
       freeBytes(defaultFolder),
       listTaskWorktrees(project, options),
     ]);
     return {
-      dir: options.worktreesDir,
+      dir: options.ownDir,
       folder,
       freeBytes: free,
       defaultFolder,
@@ -539,6 +551,26 @@ export function createServer(options: ServerOptions = {}): CoopServer {
       worktreeJobs.delete(projectId);
     }
   };
+
+  // Settings of this computer, for every project (CA-47).
+  const computerSettings = async () => {
+    const dir = await readDefaultWorktreesDir(store.registryOptions);
+    return { worktreesDir: dir, freeBytes: dir === null ? null : await freeBytes(dir) };
+  };
+  app.get('/api/v1/settings/computer', () => computerSettings());
+  app.put('/api/v1/settings/computer', async (request) => {
+    const body = parseBody(computerBody, request.body);
+    try {
+      await setDefaultWorktreesDir(body.worktreesDir, store.registryOptions);
+    } catch (error) {
+      if (error instanceof RegistryError) throw new ServerActionError(409, error.message);
+      throw error;
+    }
+    for (const { id } of await store.listProjects()) {
+      hub.emit(id, 'config_changed', { projectId: id, at: now().toISOString() });
+    }
+    return computerSettings();
+  });
 
   app.get<{ Params: { id: string } }>('/api/v1/projects/:id/worktrees', async (request, reply) => {
     const project = await requireProject(request.params.id, reply);

@@ -54,6 +54,8 @@ export interface WorktreeInfo {
 export interface ManageOptions {
   /** The folder chosen on this machine (`readWorktreesDir`), or null. */
   worktreesDir: string | null;
+  /** The default folder of this machine: leftovers are looked for there too (CA-47). */
+  machineDir?: string | null;
   /** Folders where an agent runs now: never removed or moved. */
   busyPaths?: readonly string[];
   now?: Date;
@@ -179,6 +181,7 @@ export async function listTaskWorktrees(
   const folders = [
     worktreesFolder(project.root),
     worktreesFolder(project.root, options.worktreesDir),
+    worktreesFolder(project.root, options.machineDir),
   ];
   for (const folder of folders) {
     let entries;
