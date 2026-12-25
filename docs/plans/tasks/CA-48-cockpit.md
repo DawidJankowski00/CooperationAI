@@ -5,19 +5,19 @@ area: Web app, server
 kind: task
 parent:
 origin: owner
-status: review
+status: done
 assignee:
 author: claude-code
 author_family: claude
-reviewer:
-reviewer_family:
+reviewer: antigravity
+reviewer_family: gemini
 depends_on: [CA-46]
 blocked_by: []
 files: [packages/web/**, packages/server/src/**, packages/core/src/merge/**, docs/guides/**]
 estimate: 1.5d
 branch: feat/cockpit
 worktree: C:\dev\CooperationAI-wt\CA-48
-round: 0
+round: 1
 merged:
 issue:
 blocked_reason:
@@ -73,3 +73,14 @@ Stopping the checks on macOS or Linux.
 lint, format, typecheck, build ✔; vitest 50 files / 1180 tests ✔; Playwright 50/50 in 27.3 s ✔.
 
 <!-- Review rounds are appended below by the reviewer: "## Review round N (agent, family)" -->
+
+## Review round 1 (antigravity, gemini)
+
+Verdict: **done**. Reviewed `git diff main...HEAD` (commits `87c2461`..`cfad22b`, 29 files) against Scope, Definition of done, and `AGENTS.md`.
+
+- `CockpitPage` (`/p/<id>`, with trailing-slash normalization in `FirstView`) cleanly consolidates open tasks into Your move / In progress / Next (ready first, then queue order, with "Show all"), keeping the selected task expanded across live SSE updates and sharing `TaskActions`, `HandOff`, `OpsMessages`, and `useTaskOps` with `TaskPage` and `DispatchPage` (removing ~600 lines of duplication).
+- `withMergeLock` extracted from `mergeTask` cleanly protects both merges and on-demand checks (`ChecksRunner`), with a 5 s lock heartbeat and proper `started` distinction so inner lock errors are not masked.
+- `ChecksRunner` (`GET`/`POST /api/v1/projects/:id/checks`, `POST …/checks/stop`) runs checks sequentially in the main checkout, caps output at 64 KB (keeping the tail), kills the full process tree on `stop`/`stopAll`, triggers `autoMergeTasks` afterwards for waiting Turbo plus tasks, and sits behind the global per-run token hook.
+- **Checks (in `C:\dev\CooperationAI-wt\CA-48`):** `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `vitest run --maxWorkers=4` (50/50 files, 1180/1180 tests), `pnpm build` + `bundle:web` all green; Playwright E2E 48/50 on first pass (including all 5/5 `cockpit.spec.ts` tests) + 2/2 green (`issues.spec.ts:50` in 3.8 s, `plans.spec.ts:86` in 2.0 s) on re-run with `--workers=1`.
+- **Sabotage repeated:** removed `Number(b.state === 'ready') - Number(a.state === 'ready')` in `packages/web/src/cockpit/groups.ts:21` → `groups.test.ts > puts what can start now first, then the order of the queue, then the id` failed (`SABOTAGE_EXIT=1`); restored via `git checkout --`, `git status --short` clean.
+- No blocking findings.
