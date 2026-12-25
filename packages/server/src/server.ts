@@ -31,6 +31,7 @@ import {
   WORK_MODES,
   CoopError,
   freeBytes,
+  getConfigDir,
   listTaskWorktrees,
   moveTaskWorktrees,
   readDefaultWorktreesDir,
@@ -60,6 +61,7 @@ import {
   isMutatingMethod,
   isValidToken,
 } from './security.js';
+import { needsConnect, UpdateChecker } from './updates/index.js';
 import { LiveEventHub } from './watcher.js';
 
 export const DEFAULT_PORT = 4747;
@@ -87,6 +89,14 @@ export interface ServerOptions extends ProjectStoreOptions {
   skillSources?: SkillSourceOptions;
   /** Project skill folders to install into (default: those of the detected agent tools). */
   skillFolders?: readonly string[];
+  /** The running version of CooperationAI; without it npm is never asked for a newer one (CA-49). */
+  version?: string;
+  /** Names this run in `/health`, so `coop app` knows it found the right server. */
+  instanceId?: string;
+  /** Stops the program, asked for on the Settings page; without it the page offers no stop. */
+  onStopRequest?: () => void;
+  /** Used to ask npm for the newest version (tests pass a fake). */
+  updateFetch?: typeof fetch;
   /** Options for Windows toast notifications (CA-35; tests inject fake runner and fast poll). */
   notifications?: NotificationServiceOptions;
 }
@@ -145,6 +155,13 @@ const worktreesBody = z.object({
 const computerBody = z.strictObject({
   /** Full path of the default folder for new worktrees; null = next to each repository. */
   worktreesDir: z.string().max(1000).nullable(),
+});
+
+const updatesBody = z.strictObject({ enabled: z.boolean() });
+
+const stopBody = z.strictObject({
+  /** Stop although agents started from the page are working. */
+  force: z.boolean().default(false),
 });
 
 const removeWorktreesBody = z.union([
@@ -335,7 +352,52 @@ export function createServer(options: ServerOptions = {}): CoopServer {
     return project;
   };
 
-  app.get('/api/v1/health', async () => ({ ok: true }));
+  app.get('/api/v1/health', async () => ({
+    ok: true,
+    ...(options.instanceId ? { id: options.instanceId } : {}),
+  }));
+
+  // The program itself (CA-49): its version, a newer one, stopping it.
+  const updates = new UpdateChecker({
+    version: options.version ?? null,
+    configDir: getConfigDir(store.registryOptions),
+    now,
+    ...(options.updateFetch ? { fetch: options.updateFetch } : {}),
+  });
+  const connectedProjects = async () => {
+    const all = await Promise.all((await store.listProjects()).map((p) => store.getProject(p.id)));
+    return all.filter((p) => p !== null);
+  };
+  const activeRuns = (projects: ServerProject[]) =>
+    projects.flatMap((p) => runs.listRuns(p)).filter((r) => r.status === 'running').length;
+  const appInfo = async () => {
+    const projects = await connectedProjects();
+    return {
+      version: options.version ?? null,
+      canStop: options.onStopRequest !== undefined,
+      activeRuns: activeRuns(projects),
+      updates: await updates.status(),
+      outdatedProjects: projects
+        .filter((p) => needsConnect(p.root))
+        .map(({ id, name, root }) => ({ id, name, path: root })),
+    };
+  };
+  app.get('/api/v1/app', () => appInfo());
+  app.put('/api/v1/settings/updates', async (request) => {
+    await updates.setEnabled(parseBody(updatesBody, request.body).enabled);
+    return appInfo();
+  });
+  app.post('/api/v1/app/stop', async (request, reply) => {
+    const { force } = parseBody(stopBody, request.body ?? {});
+    const stop = options.onStopRequest;
+    if (!stop) throw new ServerActionError(409, 'This server cannot be stopped from the page.');
+    const active = activeRuns(await connectedProjects());
+    if (active > 0 && !force)
+      throw new ServerActionError(409, `Agents started from the page are working: ${active}.`);
+    // The answer has to leave before the server closes its connections.
+    reply.raw.once('finish', () => setImmediate(stop));
+    return { stopping: true };
+  });
 
   app.get('/api/v1/projects', async () => store.listProjects());
 

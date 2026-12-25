@@ -166,6 +166,7 @@ test.describe('keyboard and names', () => {
       'a:Skills',
       'a:Runs',
       'a:Settings',
+      'a:New version 0.3.0',
       'select:Language',
       'select:Theme',
       'a:Open the repository',

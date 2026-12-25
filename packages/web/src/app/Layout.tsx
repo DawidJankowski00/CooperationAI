@@ -1,6 +1,8 @@
-import { NavLink, Outlet, useNavigate, useParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { useApi, useLoad } from '../api/use-api.js';
 import { LANGUAGES, useI18n, type Language } from '../i18n/i18n.js';
+import { rememberProject } from './last-project.js';
 import { THEME_CHOICES, useTheme, type ThemeChoice } from './theme.js';
 
 export const MAIN_ID = 'main';
@@ -9,6 +11,7 @@ export const MAIN_ID = 'main';
 export function Layout() {
   const { t } = useI18n();
   const { projectId = '' } = useParams();
+  useEffect(() => rememberProject(projectId), [projectId]);
 
   return (
     <div className="app">
@@ -59,12 +62,32 @@ export function Layout() {
             </li>
           </ul>
         </nav>
+        <UpdateNotice projectId={projectId} />
         <Settings />
       </header>
       <main id={MAIN_ID} tabIndex={-1} className="app-main">
         <Outlet />
       </main>
     </div>
+  );
+}
+
+/** A link to Settings when npm has a newer version (CA-49); the server asks at most once a day. */
+function UpdateNotice({ projectId }: { projectId: string }) {
+  const { t } = useI18n();
+  const api = useApi();
+  const { pathname } = useLocation();
+  const loaded = useLoad(`update-notice:${pathname}`, () => api.getAppInfo());
+  const [latest, setLatest] = useState<string | null>(null);
+  useEffect(() => {
+    if (loaded.state === 'ready')
+      setLatest(loaded.data?.updates.newer ? loaded.data.updates.latest : null);
+  }, [loaded]);
+  if (!latest) return null;
+  return (
+    <Link className="update-notice" to={`/p/${encodeURIComponent(projectId)}/settings`}>
+      {t('appInfo.notice', { version: latest })}
+    </Link>
   );
 }
 

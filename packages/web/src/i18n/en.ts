@@ -455,6 +455,30 @@ export const en = {
   'settings.computer': 'This computer',
   'settings.project': 'This project: {name}',
   'dispatch.toSettings': 'Worktrees, run limit and permission flags are in Settings',
+  'appInfo.title': 'CooperationAI on this computer',
+  'appInfo.notice': 'New version {version}',
+  'appInfo.version': 'Running version: {version}.',
+  'appInfo.versionUnknown': 'Running from the source code.',
+  'appInfo.newer': 'There is a newer one: {version}.',
+  'appInfo.newest': 'It is the newest one.',
+  'appInfo.checkedAt': 'Checked: {date}.',
+  'appInfo.check': 'Check for a new version once a day',
+  'appInfo.checkHint':
+    'It only asks npm for the newest version number. Nothing about you or your projects is sent, and nothing is installed.',
+  'appInfo.howTo': 'How to update',
+  'appInfo.stepStop': 'Stop the server with the button below.',
+  'appInfo.stepInstall': 'In a terminal:',
+  'appInfo.stepStart':
+    'Start it again (the desktop shortcut or "coop app") and open new chats with your agents.',
+  'appInfo.outdated': 'Projects with older rules for agents',
+  'appInfo.outdatedHint':
+    'Run once in a terminal for each of them; your own files stay as they are.',
+  'appInfo.stop': 'Stop the server',
+  'appInfo.confirmStop': 'Stop CooperationAI on this computer? This page stops working.',
+  'appInfo.confirmStopRuns':
+    'Agents started from the page are working: {n}. Stop them and CooperationAI?',
+  'appInfo.stopped':
+    'The server is stopped. Start it with the desktop shortcut, "coop app" or "coop serve".',
   'computer.worktrees': 'Default folder for worktrees',
   'computer.worktreesIntro':
     'New worktrees of every project go here, into a folder named after the project. A project with its own folder below does not follow it. Worktrees that already exist stay where they are; to move them, save the location of the project.',

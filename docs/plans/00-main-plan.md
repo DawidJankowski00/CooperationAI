@@ -173,7 +173,7 @@ Owner control: the setting *"tasks created by agents need my approval"* (off by 
 5. **Dispatch** — the ready tasks and the free agents side by side; the owner picks pairs, the page shows what each choice breaks (overlapping files, family rule) and gives one prompt per agent to paste (desktop apps) — phase 2 adds *Start* for CLI agents.
 6. **Issues** — open issues with the import label, *import* / *import all*, link between task and issue.
 7. **Skills** — skills installed per agent tool, where they came from (own, trusted source and pinned version, proposal), proposals waiting for a click, requests from agents.
-8. **Settings** — this computer: default folder for worktrees; this project: its own worktree folder, worktrees to remove, run limit and permission flags, auto-dispatch agents, approval of agents' tasks, work mode (§4.3 rule 8), project (prefix, tasks folder, areas, checks to run before merge), agents, review policy, trusted skill sources, GitHub issue options, language and theme.
+8. **Settings** — this computer: default folder for worktrees, running and newest version (npm is asked at most once a day, can be turned off), projects to connect again, stopping the server; this project: its own worktree folder, worktrees to remove, run limit and permission flags, auto-dispatch agents, approval of agents' tasks, work mode (§4.3 rule 8), project (prefix, tasks folder, areas, checks to run before merge), agents, review policy, trusted skill sources, GitHub issue options, language and theme.
 
 Live updates come from server-sent events: an agent changing a task file shows on the page within a second.
 
@@ -184,6 +184,8 @@ Live updates come from server-sent events: an agent changing a task file shows o
 | `coop setup` | Once per machine: installs the global *connect* skill and (optionally) the global MCP entry for every detected agent tool, so the one-sentence connect works everywhere (§9.2) |
 | `coop connect [path \| git URL]` | Connects a project (§9) — clones first when given a URL |
 | `coop serve [--open]` | Starts the local server and opens the page |
+| `coop app [--no-open]` | Opens the app in its own window; starts the server in the background when none runs |
+| `coop shortcut [--remove]` | A Windows desktop shortcut for `coop app` |
 | `coop board [--mine <agent>]` | The board in the terminal (like `board.ps1`) |
 | `coop progress` | Writes `.coop/PROGRESS.md` and `.coop/PROGRESS.html` |
 | `coop take / submit / review / repair / ask` | The workflow for agents without MCP |

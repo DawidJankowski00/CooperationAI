@@ -12,12 +12,13 @@ import http, { createServer as createNetServer, request as httpRequest } from 'n
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COOP_CONFIG_DIR_ENV, registerProject, withMergeLock } from '@cooperationai/core';
 import { TOKEN_HEADER } from './security.js';
 import type { ChecksState } from './checks/checks-runner.js';
 import { isPidAlive } from './runs/process-tree.js';
-import { createServer, type CoopServer } from './server.js';
+import type { RunRecord } from './runs/index.js';
+import { createServer, type CoopServer, type ServerOptions } from './server.js';
 
 let tempRoot: string;
 let projectDir: string;
@@ -1623,6 +1624,73 @@ describe('settings of the computer (CA-47)', () => {
   });
 });
 
+describe('the program on the Settings page (CA-49)', () => {
+  const start = async (options: Partial<ServerOptions> = {}) => {
+    const server = createServer({ port: 0, registry: registryOpts(), webDistDir, ...options });
+    servers.push(server);
+    const { url, token } = await server.start();
+    const send = async (method: string, path: string, body?: unknown, auth = true) => {
+      const res = await fetch(`${url}/api/v1${path}`, {
+        method,
+        headers: {
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+          ...(auth ? { 'x-coop-token': token } : {}),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+    };
+    return { server, send };
+  };
+
+  it('tells the version, a newer one and the projects to connect again; the check can be turned off', async () => {
+    let asked = 0;
+    const { send } = await start({
+      version: '0.2.0',
+      instanceId: 'abc',
+      updateFetch: () => {
+        asked++;
+        return Promise.resolve(Response.json({ version: '0.4.0' }));
+      },
+    });
+    expect((await send('GET', '/health')).json).toEqual({ ok: true, id: 'abc' });
+    expect((await send('GET', '/app')).json).toMatchObject({
+      version: '0.2.0',
+      canStop: false,
+      activeRuns: 0,
+      updates: { enabled: true, latest: '0.4.0', newer: true },
+      outdatedProjects: [{ id: 'demo', path: projectDir }],
+    });
+    expect((await send('PUT', '/settings/updates', { enabled: false }, false)).status).toBe(401);
+    expect((await send('PUT', '/settings/updates', { enabled: false })).json).toMatchObject({
+      updates: { enabled: false, newer: false },
+    });
+    expect(asked).toBe(1);
+  });
+
+  it('stops only with the token, where stopping is offered, and asks when agents work', async () => {
+    let stops = 0;
+    const { server, send } = await start({ onStopRequest: () => stops++ });
+    expect((await send('POST', '/app/stop', {}, false)).status).toBe(401);
+    const list = server.runs.listRuns.bind(server.runs);
+    server.runs.listRuns = () => [{ status: 'running' } as RunRecord];
+    expect((await send('GET', '/app')).json).toMatchObject({ canStop: true, activeRuns: 1 });
+    const refused = await send('POST', '/app/stop', {});
+    expect(refused).toMatchObject({ status: 409 });
+    expect(refused.json['error']).toContain('are working: 1');
+    expect(stops).toBe(0);
+    expect(await send('POST', '/app/stop', { force: true })).toEqual({
+      status: 200,
+      json: { stopping: true },
+    });
+    await vi.waitFor(() => expect(stops).toBe(1));
+    server.runs.listRuns = list;
+
+    const other = await start();
+    expect((await other.send('POST', '/app/stop', {})).status).toBe(409);
+  });
+});
+
 describe('work mode (CA-46)', () => {
   it('is set only with the token, shown in about, and decides where a handed-in task goes', async () => {
     const { port, token } = await startTestServer();
@@ -1774,7 +1842,14 @@ describe('the checks on demand (CA-48)', { timeout: 30_000 }, () => {
   it('does not run while something merges, and says so', async () => {
     const { send, until } = await start('turbo', script('one', ''));
     let release = () => {};
-    const merging = withMergeLock(projectDir, () => new Promise<void>((r) => (release = r)));
+    let merging: Promise<unknown> = Promise.resolve();
+    // The merge must hold the lock before the checks ask for it.
+    await new Promise<void>((held) => {
+      merging = withMergeLock(projectDir, () => {
+        held();
+        return new Promise<void>((r) => (release = r));
+      });
+    });
     await send('POST', '/checks');
     const state = await until((s) => s.status !== 'running');
     release();

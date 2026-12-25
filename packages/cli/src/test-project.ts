@@ -56,6 +56,7 @@ export function testProject(
         HOME: join(base, 'fake-home'),
         USERPROFILE: join(base, 'fake-home'),
         COOP_CONFIG_DIR: join(base, 'fake-config'),
+        COOP_DESKTOP_DIR: join(base, 'fake-desktop'),
         PATH: '',
         ...extraEnv,
       },

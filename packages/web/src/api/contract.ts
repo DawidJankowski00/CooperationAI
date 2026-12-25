@@ -281,6 +281,23 @@ export interface WorktreesView {
   worktrees: WorktreeInfo[];
 }
 
+/** The program itself (`GET /app`, CA-49). */
+export interface AppInfo {
+  version: string | null;
+  /** The page can stop the server. */
+  canStop: boolean;
+  /** Agents started from the page that work now. */
+  activeRuns: number;
+  updates: {
+    enabled: boolean;
+    checkedAt: string | null;
+    latest: string | null;
+    newer: boolean;
+  };
+  /** Projects whose rules are older than this version: "coop connect" updates them. */
+  outdatedProjects: { id: string; name: string; path: string }[];
+}
+
 /** Settings of this computer, for every project (`GET /settings/computer`, CA-47). */
 export interface ComputerSettings {
   /** The default folder for new worktrees; null = next to each repository. */
@@ -469,6 +486,10 @@ export interface ApiClient {
   setRunsConfig(projectId: string, change: Partial<RunsConfig>): Promise<RunsConfig>;
   /** Worktrees and their location (CA-45); null for an unknown project. */
   getWorktrees(projectId: string): Promise<WorktreesView | null>;
+  getAppInfo(): Promise<AppInfo | null>;
+  setUpdateCheck(enabled: boolean): Promise<AppInfo>;
+  /** Stops the server; `force` also when agents started from the page are working. */
+  stopApp(force: boolean): Promise<void>;
   getComputerSettings(): Promise<ComputerSettings>;
   setComputerSettings(change: { worktreesDir: string | null }): Promise<ComputerSettings>;
   /** Sets the project's own folder for worktrees; null = the default of this computer. */

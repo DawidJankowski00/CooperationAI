@@ -33,6 +33,7 @@ import {
   type AutoDispatchStatus,
   type ChecksState,
   type WorktreesView,
+  type AppInfo,
   type ComputerSettings,
   type RunsConfig,
   type RunHistory,
@@ -345,6 +346,15 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         fetcher,
       );
       return result.runs;
+    },
+    getAppInfo() {
+      return getJson<AppInfo>('/app', fetcher);
+    },
+    setUpdateCheck(enabled) {
+      return mutateJson<AppInfo>('PUT', '/settings/updates', { enabled }, fetcher);
+    },
+    async stopApp(force) {
+      await mutateJson('POST', '/app/stop', { force }, fetcher);
     },
     async getComputerSettings() {
       const settings = await getJson<ComputerSettings>('/settings/computer', fetcher);
