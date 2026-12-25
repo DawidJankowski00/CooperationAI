@@ -36,7 +36,8 @@ describe('cockpitGroups (CA-48)', () => {
         task('CA-4', 'todo', 'ready'),
         task('CA-2', 'todo', 'waiting'),
       ],
-      [[], ['CA-4'], ['CA-3'], ['CA-2']],
+      // CA-3 waits for an answer from the owner, so it is in the same step but cannot start.
+      [[], ['CA-3', 'CA-4'], ['CA-2']],
     );
     expect(ids(groups.next)).toEqual(['CA-4', 'CA-3', 'CA-2', 'CA-9', 'CA-10']);
   });
