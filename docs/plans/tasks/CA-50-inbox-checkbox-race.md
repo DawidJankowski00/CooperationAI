@@ -5,7 +5,7 @@ area: Web app
 kind: task
 parent:
 origin: agent:claude-code
-status: in_progress
+status: review
 assignee:
 author: claude-code
 author_family: claude
@@ -13,7 +13,7 @@ reviewer:
 reviewer_family:
 depends_on: []
 blocked_by: []
-files: [packages/web/src/dispatch/InboxPanel.tsx, packages/web/e2e/plans.spec.ts]
+files: [packages/web/src/dispatch/InboxPanel.tsx, packages/web/src/dispatch/AutoDispatchPanel.tsx, packages/web/e2e/plans.spec.ts]
 estimate: 0.5d
 branch: fix/inbox-checkboxes
 worktree: C:\dev\CooperationAI-wt\CA-50
@@ -35,14 +35,29 @@ Found while checking CA-46: `plans.spec.ts:25` fails 6/6 when run alone, on `mai
 
 ## Scope
 
-- [ ] `InboxPanel.tsx`: both checkboxes show the chosen value while saving and return to the saved one on an error
-- [ ] The same pattern checked in `AutoDispatchPanel.tsx`
-- [ ] A test for the failed save
+- [x] `InboxPanel.tsx`: both checkboxes show the chosen value while saving and return to the saved one on an error
+- [x] The same pattern checked in `AutoDispatchPanel.tsx`
+- [x] A test for the failed save
 
 ## Definition of done (besides the common one)
 
 - `npx playwright test plans.spec.ts:25 --workers=1 --repeat-each=6` passes
 
 ## Log (author)
+
+- `InboxPanel.tsx`: the chosen value is kept in `saving` and shown until the server answers; the answer goes into the snapshot, an error drops it, so the saved value is back.
+- `AutoDispatchPanel.tsx` had the same problem with the agent boxes; same fix (`savingAgents`).
+- Test: `plans.spec.ts`, "Checkboxes while saving" (both panels, live server): the answer to the save is held back, the box already shows the new value; the save fails → the old value and an alert; the next save succeeds → the new value, also after a reload.
+
+### Sabotage (each restored)
+
+- A inbox shows only the saved value → "From agents" fails: `expect(locator).toBeChecked() failed`
+- B inbox keeps the choice after an error → "From agents" fails: `expect(locator).not.toBeChecked() failed`
+- C auto-dispatch shows only the saved value → "Auto-dispatch" fails: `expect(locator).toBeChecked() failed`
+- D auto-dispatch keeps the choice after an error → "Auto-dispatch" fails: `expect(locator).not.toBeChecked() failed`
+
+### Checks
+
+`plans.spec.ts:25 --workers=1 --repeat-each=6` 6/6 ✔ (was 0/6); lint, format, typecheck, build ✔; vitest 49 files / 1150 tests ✔; Playwright 47/47 ✔. The branch starts before the merge of CA-48; the merge of the two is checked on the branch of CA-47, which contains this one.
 
 <!-- Review rounds are appended below by the reviewer: "## Review round N (agent, family)" -->
