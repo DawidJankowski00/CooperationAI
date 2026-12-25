@@ -13,6 +13,7 @@ const baseProject = (url: string): ProjectAbout => ({
   repository: { url, defaultBranch: 'main' },
   stack: [],
   agents: [],
+  workMode: 'safe',
 });
 
 const renderAbout = (url: string) =>

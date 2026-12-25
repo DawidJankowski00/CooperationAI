@@ -3,10 +3,17 @@ import { doctor, formatDoctor } from '@cooperationai/adapters';
 import {
   addQuestions,
   applyAction,
+  autoMergeTasks,
+  autoMergeText,
   CoopError,
   createTasks,
+  isWorkMode,
   loadProjectState,
   openProject,
+  setWorkMode,
+  WORK_MODE_LABELS,
+  WORK_MODES,
+  workModePolicy,
   type Actor,
   type TaskAction,
 } from '@cooperationai/core';
@@ -45,6 +52,8 @@ Owner
   release <id>                    free a task an agent holds (stale claim)
   block <id> --reason <text>      block a task; unblock <id> --to <status>
   task new --title <t> [...]      a new task with the next free number
+  mode [safe|no_tests|turbo_auto|turbo|turbo_plus]
+                                  show or set how strict the work is (tests, reviews, merging)
   worktree <id> [--branch t/name] the task's worktree next to the repo, with the rules for agents
   mcp [--project <folder>]        start the MCP server over stdio
 
@@ -200,8 +209,16 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
     };
     const step = async (action: TaskAction, actor: Actor) => {
       const result = await applyAction(project, needId(), action, actor, io.now());
+      const handedIn = action.type === 'submit' || action.type === 'repair_done';
+      const autoMerge = handedIn
+        ? await autoMergeTasks(project, { now: io.now(), env: io.env })
+        : { merged: [], waiting: [] };
       await writeProgress(project, loadProjectState(project), io.now());
-      print(result, `${result.id}: ${result.from} → ${result.to} (${action.type}).\n`);
+      const merge = autoMergeText(autoMerge, result.id);
+      print(
+        handedIn ? { ...result, autoMerge } : result,
+        `${result.id}: ${result.from} → ${result.to} (${action.type}).\n${merge ? `${merge}\n` : ''}`,
+      );
       return EXIT.ok;
     };
 
@@ -242,6 +259,26 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
           { tasks: rows, problems },
           formatTable(rows) +
             (problems.length ? `\nProblems:\n${problems.map((p) => `  ${p}`).join('\n')}\n` : ''),
+        );
+        return EXIT.ok;
+      }
+      case 'mode': {
+        const wanted = rest[0]?.toLowerCase().replaceAll('-', '_');
+        if (wanted !== undefined && !isWorkMode(wanted))
+          throw new CliError(
+            EXIT.usage,
+            `"${rest[0]}" is not a work mode: ${WORK_MODES.join(', ')}.`,
+          );
+        const mode = wanted ? await setWorkMode(project.root, wanted) : project.config.workMode;
+        const policy = workModePolicy(mode);
+        const tests = {
+          required: 'agents run tests',
+          agent: 'agents decide about tests',
+          never: 'no tests',
+        }[policy.tests];
+        print(
+          { mode, ...policy },
+          `Work mode: ${WORK_MODE_LABELS[mode]} (${mode}) — ${tests}, ${policy.review ? 'review by another model family' : 'no reviews'}, ${policy.autoMerge ? 'merged as soon as handed in' : 'you merge'}.\n`,
         );
         return EXIT.ok;
       }

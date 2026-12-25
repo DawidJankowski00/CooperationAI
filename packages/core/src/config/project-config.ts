@@ -2,6 +2,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { withFileLock, writeFileAtomic, type LockOptions } from '../tasks/files.js';
+import { WORK_MODES } from './work-mode.js';
 
 export const DEFAULT_TRUSTED_SKILL_SOURCES = [
   'anthropics/skills',
@@ -11,6 +12,7 @@ export const DEFAULT_TRUSTED_SKILL_SOURCES = [
 
 /**
  * Review policy fixed by main plan §4.3 rules 4–5 (different model family, one repair round).
+ * It holds wherever a task is reviewed at all; whether it is, is the owner's `workMode` (CA-46).
  * Using literals rejects weakening these rules in `.coop/config.json` instead of silently ignoring them.
  */
 export const reviewPolicySchema = z.object({
@@ -71,6 +73,8 @@ export const projectConfigSchema = z.looseObject({
   planFile: z.string().min(1).default('.coop/plan.md'),
   areas: z.array(z.string().min(1)).default([]),
   checks: z.array(z.string().min(1)).default(['pnpm check']),
+  /** How strict the work is (CA-46): see `work-mode.ts`. */
+  workMode: z.enum(WORK_MODES).default('safe'),
   reviewPolicy: reviewPolicySchema.default({
     requireDifferentFamily: true,
     maxRepairRounds: 1,

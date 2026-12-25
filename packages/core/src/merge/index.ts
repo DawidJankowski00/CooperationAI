@@ -1,3 +1,4 @@
+export * from './auto-merge.js';
 export {
   mergeTask,
   type CheckRunResult,

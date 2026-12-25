@@ -13,6 +13,7 @@ import type {
   TaskState,
   TaskStatus,
   Waits,
+  WorkMode,
 } from '@cooperationai/core';
 
 /**
@@ -48,6 +49,8 @@ export interface ProjectAbout extends ProjectSummary {
   /** Detected technologies, e.g. "TypeScript", "React", ".NET". */
   stack: string[];
   agents: AboutAgent[];
+  /** How strict the work is (CA-46). */
+  workMode: WorkMode;
 }
 
 export interface BoardTask {
@@ -116,6 +119,7 @@ export interface GraphData {
 export interface TaskDetailSnapshot {
   projectName: string;
   projectPath: string;
+  workMode: WorkMode;
   task: Task;
   state: TaskState;
   waits: Waits;
@@ -134,6 +138,7 @@ export interface DispatchTask extends Task {
 export interface DispatchSnapshot {
   projectName: string;
   projectPath: string;
+  workMode: WorkMode;
   tasks: DispatchTask[];
   agents: AgentCard[];
 }
@@ -458,6 +463,8 @@ export interface ApiClient {
     projectId: string,
     target: { paths: string[] } | { unused: true },
   ): Promise<{ removed: string[]; failed: WorktreeFailure[]; view: WorktreesView }>;
+  /** Sets how strict the work is (CA-46): tests, reviews, merging. */
+  setWorkMode(projectId: string, mode: WorkMode): Promise<WorkMode>;
   /** Auto-dispatch state (CA-31); null for an unknown project. */
   getAutoDispatch(projectId: string): Promise<AutoDispatchStatus | null>;
   /** Turns auto-dispatch on or off (pause / resume) and sets its agents (CA-31). */

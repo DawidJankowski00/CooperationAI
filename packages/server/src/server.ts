@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { detectAdapters } from '@cooperationai/adapters';
 import {
+  autoMergeTasks,
   checkSkillUpdate,
   closeMergedIssues,
   dismissProposal,
@@ -26,6 +27,9 @@ import {
   scopeChecklist,
   toolOf,
   SETTABLE_STATUSES,
+  setWorkMode,
+  WORK_MODES,
+  CoopError,
   freeBytes,
   listTaskWorktrees,
   moveTaskWorktrees,
@@ -139,6 +143,8 @@ const removeWorktreesBody = z.union([
   z.strictObject({ paths: z.array(z.string().min(1).max(1000)).min(1).max(500) }),
   z.strictObject({ unused: z.literal(true) }),
 ]);
+
+const workModeBody = z.strictObject({ mode: z.enum(WORK_MODES) });
 
 const statusBody = z.object({
   to: z.enum(SETTABLE_STATUSES),
@@ -567,6 +573,25 @@ export function createServer(options: ServerOptions = {}): CoopServer {
     },
   );
 
+  // How strict the work is (CA-46); read with `about`.
+  app.put<{ Params: { id: string } }>(
+    '/api/v1/projects/:id/settings/work-mode',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(workModeBody, request.body);
+      let mode;
+      try {
+        mode = await setWorkMode(project.root, body.mode);
+      } catch (error) {
+        if (error instanceof CoopError) throw new ServerActionError(409, error.message);
+        throw error;
+      }
+      hub.emit(project.id, 'config_changed', { projectId: project.id, at: now().toISOString() });
+      return { mode };
+    },
+  );
+
   app.put<{ Params: { id: string } }>(
     '/api/v1/projects/:id/settings/agent-tasks',
     async (request, reply) => {
@@ -773,7 +798,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
         taskId: result.id,
         at: now().toISOString(),
       });
-      return result;
+      return { ...result, autoMerge: await autoMergeTasks(project, { now: now() }) };
     },
   );
 
@@ -829,7 +854,7 @@ export function createServer(options: ServerOptions = {}): CoopServer {
         taskId: result.id,
         at: now().toISOString(),
       });
-      return result;
+      return { ...result, autoMerge: await autoMergeTasks(project, { now: now() }) };
     },
   );
 

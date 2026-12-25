@@ -4,7 +4,7 @@
  */
 
 /** Bumped whenever the rules text changes, so agents with old rules are told to reload. */
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 
 export const RULES_FILE = '.coop/AGENTS.md';
 
@@ -43,6 +43,20 @@ Several AI agents work on this project. Each task is written by one agent and re
 ## Rules that must never be broken
 
 ${rules}
+
+## Work mode
+
+The owner chooses how strict the work is; \`coop_hello\` and \`coop_take_task\` tell you the mode (without MCP: \`coop mode\`). In \`safe\` everything here holds as written. In the other modes the mode wins over what this file and the project's own rules say about running tests, sabotage proofs and reviews; every other rule stays.
+
+| Mode | Tests and checks | Review | Merge |
+|---|---|---|---|
+| \`safe\` | run them | another model family | the owner |
+| \`no_tests\` | do not run them | another model family, by reading | the owner |
+| \`turbo_auto\` | you decide | none | the owner |
+| \`turbo\` | do not run them | none | the owner |
+| \`turbo_plus\` | do not run them | none | CooperationAI, when you hand in: commit everything first |
+
+Without tests, still write the ones the task needs and say in the log that they were not run. Never change the mode yourself.
 
 ## Start of a session
 

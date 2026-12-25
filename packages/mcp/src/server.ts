@@ -13,6 +13,8 @@ import {
   appendToLog,
   applyAction,
   authorFamily,
+  autoMergeTasks,
+  autoMergeText,
   CoopError,
   createTasks,
   declareAgent,
@@ -28,6 +30,7 @@ import {
   RULES_FILE,
   RULES_VERSION,
   withFileLock,
+  workModeNote,
   writeFileAtomic,
   type AgentIdentity,
   type NewTaskInput,
@@ -147,8 +150,29 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
     },
   );
 
-  let projectPromise: Promise<Project> | null = null;
-  const project = () => (projectPromise ??= openProject(options.cwd, options.project));
+  let root: string | null = null;
+  /** The folder is found once; the settings are read again every time (the owner may change them). */
+  const project = async (): Promise<Project> => {
+    const p = await (root === null
+      ? openProject(options.cwd, options.project)
+      : openProject(root, root));
+    root = p.root;
+    return p;
+  };
+  const modeText = (p: Project, role: 'author' | 'reviewer' | 'repair' = 'author') => {
+    const note = workModeNote(p.config.workMode, role);
+    return note ? ` ${note}` : '';
+  };
+  /** After a hand-in: what happened to the task in this work mode (CA-46). */
+  const handedIn = async (p: Project, id: string, to: string, inReview: string) => {
+    if (to === 'review') return { text: inReview, data: {} };
+    const autoMerge = await autoMergeTasks(p, { now: now() });
+    const merge = autoMergeText(autoMerge, id);
+    return {
+      text: `${id} is done: this project works without reviews (mode "${p.config.workMode}"). ${merge || 'The owner merges it.'}`,
+      data: { auto_merge: autoMerge },
+    };
+  };
   let me: AgentIdentity | null = null;
 
   /** Runs a tool: needs a hello (unless `anonymous`), renews the lease, turns CoopError into an error result. */
@@ -244,7 +268,7 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
           ? `The project's rules (${RULES_FILE}) are ${fileVersion === null ? 'missing' : `version ${fileVersion}`}, the current ones are version ${RULES_VERSION}: ask the owner to run "coop connect" in ${p.root}, then read ${RULES_FILE}.`
           : `Rules version ${RULES_VERSION}: read ${RULES_FILE} now if you have not in this session.`;
         return ok(
-          `You are ${me.id} (${me.family}${me.model ? `, ${me.model}` : ''}). ${next ? `Next: ${next}.` : waits.can_take.length ? `You can take: ${waits.can_take.join(', ')}.` : 'Nothing waits for you now.'} ${rulesText}`,
+          `You are ${me.id} (${me.family}${me.model ? `, ${me.model}` : ''}). ${next ? `Next: ${next}.` : waits.can_take.length ? `You can take: ${waits.can_take.join(', ')}.` : 'Nothing waits for you now.'} ${rulesText}${modeText(p)}`,
           {
             agent: me,
             rules_version: RULES_VERSION,
@@ -252,6 +276,7 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
             rules_file_version: fileVersion,
             rules_outdated: outdated,
             project: p.root,
+            work_mode: p.config.workMode,
             waiting: waits,
           },
         );
@@ -345,8 +370,8 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
       const loaded = findLoadedTask(loadProjectState(p), result.id);
       const content = taskContent(loaded.task, loaded.body);
       return ok(
-        `You are the author of ${result.id}. Work on a branch in a worktree of your own, only on this task's scope; tick the scope items; prove every fix and guard by sabotage; run the project's checks; then call coop_submit_for_review with your log. Work you find outside the scope becomes a new task (coop_create_task).${content.text}`,
-        { ...result, task: publicTask(loaded.task), ...content.data },
+        `You are the author of ${result.id}. Work on a branch in a worktree of your own, only on this task's scope; tick the scope items; prove every fix and guard by sabotage; run the project's checks; then call coop_submit_for_review with your log. Work you find outside the scope becomes a new task (coop_create_task).${modeText(p)}${content.text}`,
+        { ...result, work_mode: p.config.workMode, task: publicTask(loaded.task), ...content.data },
       );
     }),
   );
@@ -356,17 +381,20 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
     {
       title: 'Hand your task to review',
       description:
-        'Adds your log (what was done, decisions, sabotage proofs, check results) to the task and sets it to review.',
+        'Adds your log (what was done, decisions, sabotage proofs, check results) to the task and sets it to review — or to done, when the owner chose a work mode without reviews.',
       inputSchema: { id: z.string().min(1), log: z.string().min(1) },
     },
     tool(async (args: { id: string; log: string }, p, agent) => {
       const result = await applyAction(p, args.id, { type: 'submit' }, actor(agent), now(), {
         editBody: (body) => appendToLog(body, args.log),
       });
-      return ok(
+      const next = await handedIn(
+        p,
+        result.id,
+        result.to,
         `${result.id} is in review. A model of another family than ${agent.family} will review it.`,
-        { ...result },
       );
+      return ok(next.text, { ...result, ...next.data });
     }),
   );
 
@@ -383,8 +411,8 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
       const loaded = findLoadedTask(loadProjectState(p), result.id);
       const content = taskContent(loaded.task, loaded.body);
       return ok(
-        `You review ${result.id}. Work in its worktree, change no code; check the scope, the definition of done and the rules; run the checks; repeat at least one sabotage and restore it. Then call coop_add_review. ${loaded.task.round >= 1 ? 'This is round 2: check only the answers to round 1.' : ''}${content.text}`,
-        { ...result, task: publicTask(loaded.task), ...content.data },
+        `You review ${result.id}. Work in its worktree, change no code; check the scope, the definition of done and the rules; run the checks; repeat at least one sabotage and restore it. Then call coop_add_review. ${loaded.task.round >= 1 ? 'This is round 2: check only the answers to round 1.' : ''}${modeText(p, 'reviewer')}${content.text}`,
+        { ...result, work_mode: p.config.workMode, task: publicTask(loaded.task), ...content.data },
       );
     }),
   );
@@ -488,9 +516,13 @@ export function createCoopMcpServer(options: CoopMcpOptions): McpServer {
             `### Answers (${agent.id}, round ${loaded.task.round + 1})\n\n${args.answers.trim()}`,
           ),
       });
-      return ok(`${result.id} is back in review (round 2: only the answers are checked).`, {
-        ...result,
-      });
+      const next = await handedIn(
+        p,
+        result.id,
+        result.to,
+        `${result.id} is back in review (round 2: only the answers are checked).`,
+      );
+      return ok(next.text, { ...result, ...next.data });
     }),
   );
 

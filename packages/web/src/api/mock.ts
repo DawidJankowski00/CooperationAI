@@ -1,4 +1,4 @@
-import type { CoopEvent, TaskStatus } from '@cooperationai/core';
+import type { CoopEvent, TaskStatus, WorkMode } from '@cooperationai/core';
 import {
   ApiError,
   type AgentTaskApprovalSettings,
@@ -29,6 +29,7 @@ export const MOCK_PROJECTS: ProjectAbout[] = [
     description:
       'A local web app and command line tool that lets several AI coding agents work on one project together.',
     path: 'C:\\dev\\CooperationAI',
+    workMode: 'safe',
     repository: { url: 'https://github.com/example/CooperationAI', defaultBranch: 'main' },
     stack: ['TypeScript', 'Node.js', 'React', 'Vite', 'pnpm'],
     agents: [
@@ -53,6 +54,7 @@ export const MOCK_PROJECTS: ProjectAbout[] = [
     name: 'Demo shop',
     description: null,
     path: 'C:\\dev\\demo-shop',
+    workMode: 'safe',
     repository: null,
     stack: [],
     agents: [],
@@ -450,6 +452,7 @@ function buildInitialMockTasks(projectId: string): {
     merged: t.merged,
     issue: null,
     blocked_reason: t.blocked_reason ?? null,
+    work_mode: null,
     state: t.state,
     waits: t.waits,
   }));
@@ -479,6 +482,7 @@ function buildInitialMockTasks(projectId: string): {
         merged: null,
         issue: null,
         blocked_reason: null,
+        work_mode: null,
         state: 'ready',
         waits: { tasks: [], questions: [] },
       },
@@ -505,6 +509,7 @@ function buildInitialMockTasks(projectId: string): {
         merged: null,
         issue: null,
         blocked_reason: null,
+        work_mode: null,
         state: 'ready',
         waits: { tasks: [], questions: [] },
       },
@@ -760,6 +765,7 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
   const worktreesByProject = new Map<string, WorktreesView>(
     projects.map((p) => [p.id, mockWorktrees(p.id)]),
   );
+  const modeByProject = new Map<string, WorkMode>(projects.map((p) => [p.id, p.workMode]));
   let nextMockId = 10;
   let nextRunSeq = 1;
 
@@ -958,7 +964,18 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
       return Promise.resolve({ ...next });
     },
     listProjects: () => Promise.resolve(projects.map(({ id, name }) => ({ id, name }))),
-    getAbout: (projectId) => Promise.resolve(projects.find((p) => p.id === projectId) ?? null),
+    getAbout: (projectId) => {
+      const project = projects.find((p) => p.id === projectId);
+      return Promise.resolve(
+        project ? { ...project, workMode: modeByProject.get(projectId) ?? 'safe' } : null,
+      );
+    },
+    setWorkMode: (projectId, mode) => {
+      if (!modeByProject.has(projectId))
+        return Promise.reject(new ApiError('Project not found.', 404));
+      modeByProject.set(projectId, mode);
+      return Promise.resolve(mode);
+    },
     getProgressSnapshot: (projectId) => Promise.resolve(MOCK_PROGRESS[projectId] ?? null),
     getGraph: (projectId) => Promise.resolve(mockGraph(projectId)),
     getTaskDetail: (projectId, taskId): Promise<TaskDetailSnapshot | null> => {
@@ -973,6 +990,7 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
       return Promise.resolve({
         projectName: project.name,
         projectPath: project.path,
+        workMode: modeByProject.get(projectId) ?? 'safe',
         task: { ...task },
         state: task.state,
         waits: task.waits,
@@ -990,6 +1008,7 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
       return Promise.resolve({
         projectName: project.name,
         projectPath: project.path,
+        workMode: modeByProject.get(projectId) ?? 'safe',
         tasks: store.tasks.map((t) => ({ ...t })),
         agents: progress.agents,
       });
@@ -1115,6 +1134,7 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
         merged: null,
         issue: null,
         blocked_reason: null,
+        work_mode: null,
         state: payload.dependsOn.length ? 'waiting' : 'ready',
         waits: { tasks: payload.dependsOn, questions: [] },
       };

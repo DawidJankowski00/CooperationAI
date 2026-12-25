@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { WORK_MODES } from '../config/work-mode.js';
 
 /** Statuses a task file can hold. "merged" is not a status: a task is merged when `merged` is set. */
 export const TASK_STATUSES = [
@@ -97,6 +98,8 @@ export const taskSchema = z.looseObject({
   merged: optionalText,
   issue: optionalCount,
   blocked_reason: optionalText,
+  /** The mode the task was handed in under, when it was not `safe` (CA-46). */
+  work_mode: z.enum(WORK_MODES).nullable().default(null),
 });
 
 export type Task = z.infer<typeof taskSchema>;

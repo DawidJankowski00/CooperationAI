@@ -1,3 +1,4 @@
+import { workModePolicy, type WorkMode } from '../config/work-mode.js';
 import type { WritableValue } from './front-matter.js';
 import { isMerged, type Task, type TaskStatus } from './schema.js';
 
@@ -61,9 +62,15 @@ const refuse = (reason: string): TransitionResult => ({ ok: false, reason });
 /**
  * Checks an action against the task's status and the actor's role, and returns the fields to
  * change. Readiness (dependencies, owner questions) and the model-family review rule are checked
- * by the graph and agent modules on top of this.
+ * by the graph and agent modules on top of this. In a work mode without review (CA-46) handing a
+ * task in ends in `done`, and the task keeps the mode, so it shows that nobody reviewed it.
  */
-export function transition(task: Task, action: TaskAction, actor: Actor): TransitionResult {
+export function transition(
+  task: Task,
+  action: TaskAction,
+  actor: Actor,
+  mode: WorkMode = 'safe',
+): TransitionResult {
   if (isMerged(task)) return refuse(`${task.id} is already merged.`);
   if (task.kind === 'epic' && !EPIC_ACTIONS.includes(action.type)) {
     return refuse(`${task.id} is an epic: work on its subtasks instead.`);
@@ -99,9 +106,11 @@ export function transition(task: Task, action: TaskAction, actor: Actor): Transi
       const agent = actor as Extract<Actor, { kind: 'agent' }>;
       if (agent.id !== task.author)
         return refuse(`Only the author (${task.author ?? 'none'}) can do that.`);
-      return action.type === 'submit'
-        ? { ok: true, changes: { status: 'review' } }
-        : { ok: true, changes: { status: 'review', round: task.round + 1 } };
+      const changes: TaskChanges = { status: workModePolicy(mode).review ? 'review' : 'done' };
+      if (action.type === 'repair_done') changes.round = task.round + 1;
+      if (mode !== 'safe') changes.work_mode = mode;
+      else if (task.work_mode !== null) changes.work_mode = null;
+      return { ok: true, changes };
     }
 
     case 'take_review': {
@@ -165,6 +174,7 @@ export function transition(task: Task, action: TaskAction, actor: Actor): Transi
           reviewer: null,
           reviewer_family: null,
         });
+        if (task.work_mode !== null) changes.work_mode = null;
       }
       return { ok: true, changes };
     }

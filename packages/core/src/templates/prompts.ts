@@ -1,3 +1,4 @@
+import { workModeNote, type WorkMode } from '../config/work-mode.js';
 import { NEVER_BREAK, RULES_FILE } from './rules.js';
 
 export type Role = 'author' | 'reviewer' | 'repair';
@@ -14,6 +15,8 @@ export interface PromptContext {
   projectRoot: string;
   /** The task's worktree, when it has one already. */
   worktree?: string | null;
+  /** The project's work mode (CA-46); `safe` when missing. */
+  workMode?: WorkMode;
 }
 
 const rulesPathOf = (c: PromptContext) => `${c.projectRoot.replaceAll('\\', '/')}/${RULES_FILE}`;
@@ -50,5 +53,8 @@ const T = {
 /** The prompt the owner pastes into an agent's chat for one role on one task (Dispatch, §5.5). */
 export function rolePrompt(role: Role, language: PromptLanguage, ctx: PromptContext): string {
   const t = T[language];
-  return [t.intro(ctx), t.first(ctx), t[role](ctx), t.end].join('\n\n') + '\n';
+  const mode = workModeNote(ctx.workMode ?? 'safe', role, language);
+  return (
+    [t.intro(ctx), t.first(ctx), t[role](ctx), ...(mode ? [mode] : []), t.end].join('\n\n') + '\n'
+  );
 }

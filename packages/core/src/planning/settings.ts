@@ -6,6 +6,7 @@ import {
   projectConfigPath,
   type ProjectConfig,
 } from '../config/project-config.js';
+import type { WorkMode } from '../config/work-mode.js';
 import { CoopError } from '../project/project.js';
 import { withFileLock, writeFileAtomic } from '../tasks/files.js';
 
@@ -16,14 +17,11 @@ export interface AgentTaskApproval {
   requireApprovalForFirstPlan?: boolean;
 }
 
-/**
- * Changes the setting "tasks created by agents need my approval" in `.coop/config.json`. Only the
- * `agentTasks` keys change; every other key of the file stays as the owner wrote it.
- */
-export async function setAgentTaskApproval(
+/** Changes keys of `.coop/config.json` under its lock; every other key stays as the owner wrote it. */
+async function changeConfig(
   root: string,
-  change: AgentTaskApproval,
-): Promise<ProjectConfig['agentTasks']> {
+  change: (raw: Record<string, unknown>) => void,
+): Promise<ProjectConfig> {
   const path = projectConfigPath(root);
   await mkdir(dirname(path), { recursive: true });
   return withFileLock(path, async () => {
@@ -35,6 +33,29 @@ export async function setAgentTaskApproval(
         throw new CoopError('refused', `${path} is not valid (${parsed.reason}); fix it first.`);
       raw = JSON.parse(text) as Record<string, unknown>;
     }
+    change(raw);
+    const text = `${JSON.stringify(raw, null, 2)}\n`;
+    const checked = parseProjectConfig(text, path);
+    if (!checked.ok) throw new CoopError('usage', checked.reason);
+    await writeFileAtomic(path, text);
+    return checked.config;
+  });
+}
+
+/** Sets how strict the work on a project is (CA-46). The owner's decision, never an agent's. */
+export async function setWorkMode(root: string, mode: WorkMode): Promise<WorkMode> {
+  const config = await changeConfig(root, (raw) => {
+    raw['workMode'] = mode;
+  });
+  return config.workMode;
+}
+
+/** Changes the setting "tasks created by agents need my approval" in `.coop/config.json`. */
+export async function setAgentTaskApproval(
+  root: string,
+  change: AgentTaskApproval,
+): Promise<ProjectConfig['agentTasks']> {
+  const config = await changeConfig(root, (raw) => {
     const current =
       typeof raw['agentTasks'] === 'object' && raw['agentTasks'] !== null
         ? (raw['agentTasks'] as Record<string, unknown>)
@@ -46,10 +67,6 @@ export async function setAgentTaskApproval(
         ? { requireApprovalForFirstPlan: change.requireApprovalForFirstPlan }
         : {}),
     };
-    const text = `${JSON.stringify(raw, null, 2)}\n`;
-    const checked = parseProjectConfig(text, path);
-    if (!checked.ok) throw new CoopError('usage', checked.reason);
-    await writeFileAtomic(path, text);
-    return checked.config.agentTasks;
   });
+  return config.agentTasks;
 }

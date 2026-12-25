@@ -27,6 +27,7 @@ describe('projectConfigSchema & parseProjectConfig', () => {
     expect(config).toEqual({
       prefix: 'CA',
       tasksDir: '.coop/tasks',
+      workMode: 'safe',
       planFile: '.coop/plan.md',
       areas: [],
       checks: ['pnpm check'],

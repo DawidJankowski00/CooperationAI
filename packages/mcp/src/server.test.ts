@@ -631,3 +631,57 @@ describe('coop_request_skill searches (CA-17)', () => {
     await client.close();
   });
 });
+
+describe('work modes (CA-46)', () => {
+  const setMode = (workMode: string) =>
+    write(
+      '.coop/config.json',
+      JSON.stringify({
+        prefix: 'CA',
+        tasksDir: '.coop/tasks',
+        planFile: '.coop/plan.md',
+        workMode,
+      }),
+    );
+
+  it('tells the agent the mode, follows a change during the session, and hands in without a review', async () => {
+    const file = task('CA-01');
+    const a = await agent();
+    const hello = await a.call('coop_hello', { tool: 'claude-code' });
+    expect(hello.data.work_mode).toBe('safe');
+    expect(hello.text).not.toContain('Work mode');
+
+    // The owner changes the mode while the agent is connected.
+    setMode('turbo');
+    const taken = await a.call('coop_take_task', { id: 'CA-01' });
+    expect(taken.text).toContain('Work mode: Turbo');
+    expect(taken.text).toContain('Do not run tests');
+    const handedIn = await a.call('coop_submit_for_review', { id: 'CA-01', log: 'Done.' });
+    expect(handedIn.error).toBe(false);
+    expect(handedIn.text).toContain('works without reviews (mode "turbo"). The owner merges it.');
+    expect(front(file)).toMatchObject({ status: 'done', work_mode: 'turbo', reviewer: null });
+    await a.close();
+  });
+
+  it('no_tests: the reviewer is told to read, not to run', async () => {
+    setMode('no_tests');
+    task('CA-01', { status: 'review', author: 'claude-code', author_family: 'claude' });
+    const g = await agent();
+    await g.call('coop_hello', { tool: 'gemini-cli' });
+    const review = await g.call('coop_take_review', { id: 'CA-01' });
+    expect(review.text).toContain('review by reading');
+    await g.close();
+  });
+
+  it('turbo_plus: says when the finished task could not be merged and waits for the owner', async () => {
+    setMode('turbo_plus');
+    const file = task('CA-01', { status: 'in_progress', author: 'claude-code' });
+    const a = await agent();
+    await a.call('coop_hello', { tool: 'claude-code' });
+    const handedIn = await a.call('coop_submit_for_review', { id: 'CA-01', log: 'Done.' });
+    expect(handedIn.text).toContain('CA-01 was not merged: CA-01 has no branch');
+    expect(handedIn.text).toContain('It waits for the owner.');
+    expect(front(file)).toMatchObject({ status: 'done', merged: null });
+    await a.close();
+  });
+});

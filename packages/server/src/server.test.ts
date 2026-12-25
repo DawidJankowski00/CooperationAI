@@ -1566,3 +1566,50 @@ describe('worktree location and removal (CA-45)', () => {
     expect(all.view.worktrees.map((w) => w.path)).toHaveLength(1);
   });
 });
+
+describe('work mode (CA-46)', () => {
+  it('is set only with the token, shown in about, and decides where a handed-in task goes', async () => {
+    const { port, token } = await startTestServer();
+    const send = async (
+      method: string,
+      path: string,
+      body?: unknown,
+      auth: string | null = token,
+    ) => {
+      const res = await rawHttp({
+        port,
+        path: `/api/v1/projects/demo${path}`,
+        method,
+        headers: {
+          'content-type': 'application/json',
+          ...(auth ? { 'x-coop-token': auth } : {}),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      return { status: res.status, json: JSON.parse(res.body) };
+    };
+    expect((await send('GET', '/about')).json.workMode).toBe('safe');
+    expect((await send('PUT', '/settings/work-mode', { mode: 'turbo' }, null)).status).toBe(401);
+    expect((await send('PUT', '/settings/work-mode', { mode: 'fast' })).status).toBe(400);
+    expect((await send('GET', '/about')).json.workMode).toBe('safe');
+    expect(await send('PUT', '/settings/work-mode', { mode: 'turbo_plus' })).toEqual({
+      status: 200,
+      json: { mode: 'turbo_plus' },
+    });
+    expect((await send('GET', '/about')).json.workMode).toBe('turbo_plus');
+
+    const agent = { agentId: 'claude-code' };
+    expect((await send('POST', '/tasks/CA-02/take', agent)).status).toBe(200);
+    // No branch here, so nothing can be merged: the task stays done, for the owner.
+    const handedIn = await send('POST', '/tasks/CA-02/submit', agent);
+    expect(handedIn).toMatchObject({
+      status: 200,
+      json: { to: 'done', autoMerge: { merged: [], waiting: [{ id: 'CA-02' }] } },
+    });
+    const detail = (await send('GET', '/tasks/CA-02')).json;
+    expect(detail.task).toMatchObject({ status: 'done', work_mode: 'turbo_plus', merged: null });
+    expect(detail.events.map((e: { note: string }) => e.note)).toContain(
+      'submit: no review (turbo_plus)',
+    );
+  });
+});
