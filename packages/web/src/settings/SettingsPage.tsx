@@ -9,6 +9,7 @@ import {
 import { useApi, useLoad } from '../api/use-api.js';
 import { useI18n } from '../i18n/i18n.js';
 import { AgentTasksPanel } from './AgentTasksPanel.js';
+import { AppPanel } from './AppPanel.js';
 import { AutoAgentsPanel } from './AutoAgentsPanel.js';
 import { ComputerPanel } from './ComputerPanel.js';
 import { RunsPanel } from './RunsPanel.js';
@@ -38,6 +39,7 @@ export function SettingsPage() {
       <section aria-labelledby="settings-computer">
         <h2 id="settings-computer">{t('settings.computer')}</h2>
         <ComputerPanel revision={revision} onSaved={() => setRevision((r) => r + 1)} />
+        <AppPanel revision={revision} />
       </section>
       <section key={projectId} aria-labelledby="settings-project">
         <h2 id="settings-project">{t('settings.project', { name: about.data.name })}</h2>

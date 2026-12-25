@@ -25,7 +25,16 @@ import { formatSetupReport, setupMachine } from './setup/index.js';
 import { createTaskWorktree, formatWorktreeReport } from './worktree/worktree.js';
 import { CliError, EXIT, type ExitCode, type Io } from './io.js';
 import { writeProgress } from './progress.js';
+import {
+  cliVersion,
+  ensureServer,
+  newServerId,
+  openAppWindow,
+  removeServerRecord,
+  writeServerRecord,
+} from './app.js';
 import { openBrowser, startCoopServer } from './serve.js';
+import { desktopShortcut } from './shortcut.js';
 
 const EXIT_BY_KIND = {
   refused: EXIT.refused,
@@ -48,6 +57,8 @@ Owner
   board [--mine <agent> [--brief]] the tasks, READY marks what can be taken now
   progress                        write .coop/PROGRESS.md and .coop/PROGRESS.html
   serve [--open] [--port <n>]     start the local web app and API on http://127.0.0.1
+  app [--no-open]                 open the app in its own window; starts the server in the background
+  shortcut [--remove]             a desktop shortcut for "coop app" (Windows)
   accept <id>                     accept a proposed task
   release <id>                    free a task an agent holds (stale claim)
   block <id> --reason <text>      block a task; unblock <id> --to <status>
@@ -70,6 +81,7 @@ task new options: --title, --area, --depends CA-01,CA-02, --files "a/**,b", --es
   --scope "first;second;third", --done "how it is checked", --goal <text>, --parent CA-E1, --epic
 
 Every command: --project <folder> (default: found from the current folder), --json
+coop --version                    the installed version
 Exit codes: 0 done · 1 refused by the rules · 2 wrong command line · 3 no project, task or file
 `;
 
@@ -81,6 +93,8 @@ const OPTIONS = {
   mine: { type: 'string' },
   brief: { type: 'boolean' },
   open: { type: 'boolean' },
+  'no-open': { type: 'boolean' },
+  version: { type: 'boolean', short: 'v' },
   port: { type: 'string' },
   verdict: { type: 'string' },
   reason: { type: 'string' },
@@ -124,6 +138,11 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
     });
     json = values.json === true;
     const [command, ...rest] = positionals;
+    if (values.version) {
+      const version = cliVersion();
+      io.stdout(json ? `${JSON.stringify({ version })}\n` : `${version ?? 'unknown'}\n`);
+      return EXIT.ok;
+    }
     if (!command || command === 'help' || values.help) {
       io.stdout(HELP);
       return EXIT.ok;
@@ -160,6 +179,25 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
       });
       return EXIT.ok;
     }
+    if (command === 'app') {
+      const { url, started } = await ensureServer({ env: io.env });
+      if (!values['no-open']) openAppWindow(url, io.env);
+      print(
+        { url, started },
+        `CooperationAI on ${url} (${started ? 'started in the background' : 'already running'}). Stop it on the Settings page.\n`,
+      );
+      return EXIT.ok;
+    }
+    if (command === 'shortcut') {
+      const report = await desktopShortcut({ env: io.env, remove: values.remove === true });
+      const text = {
+        created: `Created ${report.path}. A double click opens CooperationAI in its own window.`,
+        removed: `Removed ${report.path}.`,
+        none: 'There is no CooperationAI shortcut on the desktop.',
+      }[report.result];
+      print(report, `${text}\n`);
+      return EXIT.ok;
+    }
     if (command === 'serve') {
       let project = null;
       try {
@@ -170,6 +208,10 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
       const port = values.port === undefined ? (project?.config.port ?? 4747) : Number(values.port);
       if (!Number.isInteger(port) || port < 0 || port > 65535)
         throw new CliError(EXIT.usage, `--port must be a port number, not "${values.port}".`);
+      let requestStop = () => {};
+      const stopRequested = new Promise<void>((done) => (requestStop = done));
+      const instanceId = newServerId();
+      const version = cliVersion();
       const {
         server,
         url,
@@ -179,15 +221,21 @@ export async function run(argv: readonly string[], io: Io): Promise<ExitCode> {
         port,
         env: io.env,
         now: io.now,
+        instanceId,
+        ...(version ? { version } : {}),
+        onStopRequest: requestStop,
       });
+      await writeServerRecord(io.env, { id: instanceId, url, pid: process.pid });
       print({ url, port: actualPort }, `CooperationAI on ${url} (Ctrl+C stops it).\n`);
       if (values.open) openBrowser(url);
       await new Promise<void>((resolveStop) => {
         const stop = () => {
           process.off('SIGINT', stop);
           process.off('SIGTERM', stop);
+          removeServerRecord(io.env, instanceId);
           void server.close().finally(resolveStop);
         };
+        void stopRequested.then(stop);
         process.on('SIGINT', stop);
         process.on('SIGTERM', stop);
       });

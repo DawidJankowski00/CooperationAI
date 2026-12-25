@@ -928,6 +928,14 @@ code {
   font-weight: 500;
 }
 
+.update-notice {
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
 /* Settings (CA-47) */
 .settings-panel {
   margin-top: 20px;

@@ -46,6 +46,7 @@ cd C:\dev\my-project
 coop connect            # or: coop connect --init-git in a brand-new folder
 coop doctor
 coop serve --open       # opens http://127.0.0.1:4747 with the bundled web app
+coop shortcut           # Windows: a desktop shortcut that does it without a terminal
 ```
 
 Or run `coop setup` once, then type **"Connect CooperationAI to this project"** in any agent chat.

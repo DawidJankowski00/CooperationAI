@@ -117,3 +117,15 @@ coop serve --open
 ```
 
 `coop serve` starts the local server on `http://127.0.0.1:4747` (or the next free port) with the bundled web app. Stop it any time with `Ctrl+C`.
+
+### Without a terminal
+
+```powershell
+coop shortcut
+```
+
+puts **CooperationAI** on the Windows desktop. A double click starts the server in the background (or finds the running one) and opens the app in its own window (Edge or Chrome, else your default browser). `coop shortcut --remove` removes it. `coop app` does the same from a terminal, on every system. Install the package first (`npm install -g cooperationai`): `npx` keeps it in a temporary folder. Closing the window does not stop the server; stop it on **Settings → CooperationAI on this computer**.
+
+### Updating
+
+When npm has a newer version, a **New version** link appears at the top of every page. **Settings** shows both versions, the commands to update and the projects that need `coop connect` again because their rules for agents are older. The app asks npm for the version number at most once a day, sends nothing about you or your projects and installs nothing by itself; the check can be turned off there. `coop --version` prints the installed version.

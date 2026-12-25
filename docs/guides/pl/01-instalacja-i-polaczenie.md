@@ -117,3 +117,15 @@ coop serve --open
 ```
 
 `coop serve` uruchamia lokalny serwer na `http://127.0.0.1:4747` (lub kolejnym wolnym porcie) z wbudowaną aplikacją webową. Zatrzymasz go w dowolnej chwili przez `Ctrl+C`.
+
+### Bez terminala
+
+```powershell
+coop shortcut
+```
+
+tworzy na pulpicie Windows skrót **CooperationAI**. Podwójne kliknięcie uruchamia serwer w tle (albo znajduje już działający) i otwiera aplikację we własnym oknie (Edge albo Chrome, a bez nich domyślna przeglądarka). `coop shortcut --remove` usuwa skrót. `coop app` robi to samo z terminala, na każdym systemie. Najpierw zainstaluj pakiet (`npm install -g cooperationai`), bo `npx` trzyma go w folderze tymczasowym. Zamknięcie okna nie zatrzymuje serwera; zatrzymasz go w **Ustawienia → CooperationAI na tym komputerze**.
+
+### Aktualizacja
+
+Gdy na npm jest nowsza wersja, na górze każdej strony pojawia się link **Nowa wersja**. **Ustawienia** pokazują obie wersje, komendy do aktualizacji i projekty, w których trzeba ponownie uruchomić `coop connect`, bo mają starsze zasady dla agentów. Aplikacja pyta npm o numer wersji najwyżej raz dziennie, nie wysyła nic o Tobie ani o projektach i sama niczego nie instaluje; sprawdzanie można tam wyłączyć. `coop --version` pokazuje zainstalowaną wersję.

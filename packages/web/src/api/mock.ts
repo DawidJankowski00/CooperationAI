@@ -18,6 +18,7 @@ import {
   type AutoDispatchStatus,
   type ChecksState,
   type WorktreesView,
+  type AppInfo,
   type RunsConfig,
   type TaskDetailSnapshot,
 } from './contract.js';
@@ -766,6 +767,19 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
   const worktreesByProject = new Map<string, WorktreesView>(
     projects.map((p) => [p.id, mockWorktrees(p.id)]),
   );
+  let updateCheck = true;
+  const appInfo = (): AppInfo => ({
+    version: '0.2.0',
+    canStop: true,
+    activeRuns: 0,
+    updates: {
+      enabled: updateCheck,
+      checkedAt: '2026-12-01T09:00:00.000Z',
+      latest: '0.3.0',
+      newer: updateCheck,
+    },
+    outdatedProjects: [{ id: 'demo-shop', name: 'Demo shop', path: 'C:\\dev\\demo-shop' }],
+  });
   let computerDir: string | null = null;
   const computer = () => ({
     worktreesDir: computerDir,
@@ -1365,6 +1379,12 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
         permissionFlags: { ...next.permissionFlags },
       });
     },
+    getAppInfo: () => Promise.resolve(appInfo()),
+    setUpdateCheck: (enabled) => {
+      updateCheck = enabled;
+      return Promise.resolve(appInfo());
+    },
+    stopApp: () => Promise.resolve(),
     getComputerSettings: () => Promise.resolve(computer()),
     setComputerSettings: async ({ worktreesDir }) => {
       requireFullPath(worktreesDir);

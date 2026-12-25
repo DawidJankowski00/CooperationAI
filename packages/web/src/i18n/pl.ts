@@ -460,6 +460,30 @@ export const pl: Messages = {
   'settings.computer': 'Ten komputer',
   'settings.project': 'Ten projekt: {name}',
   'dispatch.toSettings': 'Worktree, limit uruchomień i flagi uprawnień są w Ustawieniach',
+  'appInfo.title': 'CooperationAI na tym komputerze',
+  'appInfo.notice': 'Nowa wersja {version}',
+  'appInfo.version': 'Działa wersja {version}.',
+  'appInfo.versionUnknown': 'Działa z kodu źródłowego.',
+  'appInfo.newer': 'Jest nowsza: {version}.',
+  'appInfo.newest': 'To najnowsza wersja.',
+  'appInfo.checkedAt': 'Sprawdzono: {date}.',
+  'appInfo.check': 'Sprawdzaj raz dziennie, czy jest nowa wersja',
+  'appInfo.checkHint':
+    'Pyta tylko npm o numer najnowszej wersji. Nie wysyła nic o Tobie ani o projektach i niczego nie instaluje.',
+  'appInfo.howTo': 'Jak zaktualizować',
+  'appInfo.stepStop': 'Zatrzymaj serwer przyciskiem niżej.',
+  'appInfo.stepInstall': 'W terminalu:',
+  'appInfo.stepStart':
+    'Uruchom go ponownie (skrót na pulpicie albo „coop app”) i otwórz nowe czaty z agentami.',
+  'appInfo.outdated': 'Projekty ze starszymi zasadami dla agentów',
+  'appInfo.outdatedHint':
+    'Uruchom raz w terminalu dla każdego z nich; Twoje własne pliki zostają bez zmian.',
+  'appInfo.stop': 'Zatrzymaj serwer',
+  'appInfo.confirmStop': 'Zatrzymać CooperationAI na tym komputerze? Ta strona przestanie działać.',
+  'appInfo.confirmStopRuns':
+    'Pracują agenci uruchomieni ze strony: {n}. Zatrzymać ich i CooperationAI?',
+  'appInfo.stopped':
+    'Serwer jest zatrzymany. Uruchomisz go skrótem na pulpicie, „coop app” albo „coop serve”.',
   'computer.worktrees': 'Domyślny folder na worktree',
   'computer.worktreesIntro':
     'Tu trafiają nowe worktree wszystkich projektów, do folderu z nazwą projektu. Projekt z własnym folderem (niżej) go nie używa. Istniejące worktree zostają na miejscu; żeby je przenieść, zapisz lokalizację w projekcie.',

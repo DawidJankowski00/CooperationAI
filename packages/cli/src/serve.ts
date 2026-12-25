@@ -27,6 +27,11 @@ export interface StartCoopServerOptions {
   env?: NodeJS.ProcessEnv;
   now?: () => Date;
   webDistDir?: string | null;
+  /** What the Settings page shows as the running version (CA-49). */
+  version?: string;
+  instanceId?: string;
+  /** Called when the owner stops the server on the Settings page. */
+  onStopRequest?: () => void;
 }
 
 function projectSlug(project: Project): string {
@@ -83,6 +88,9 @@ export async function startCoopServer(
     ...(options.env ? { ghEnv: options.env } : {}),
     ...(inlineProjects ? { projects: inlineProjects } : {}),
     ...(options.now ? { now: options.now } : {}),
+    ...(options.version ? { version: options.version } : {}),
+    ...(options.instanceId ? { instanceId: options.instanceId } : {}),
+    ...(options.onStopRequest ? { onStopRequest: options.onStopRequest } : {}),
   });
   const started = await server.start();
   return { server, port: started.port, url: started.url };
