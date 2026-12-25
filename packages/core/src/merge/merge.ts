@@ -216,29 +216,43 @@ export async function mergeTask(
   taskId: string,
   options: MergeTaskOptions = {},
 ): Promise<MergeTaskResult> {
-  // One merge at a time in the main checkout: the owner's click and an agent handing in under
-  // Turbo plus may come from different processes. Checks can take minutes, so the lock is kept
-  // fresh; a crashed process stops refreshing it and the next merge takes it over.
-  const path = join(project.root, '.coop', 'merge');
+  const locked = await withMergeLock(project.root, () => mergeUnderLock(project, taskId, options));
+  return locked.ok ? locked.value : { ok: false, kind: 'refused', message: locked.message };
+}
+
+/**
+ * Runs `job` while nothing else merges in the main checkout or runs checks there: the owner's
+ * click, an agent handing in under Turbo plus and "run the checks now" may come from different
+ * processes. Checks can take minutes, so the lock is kept fresh; a crashed process stops
+ * refreshing it and the next one takes it over.
+ */
+export async function withMergeLock<T>(
+  projectRoot: string,
+  job: () => Promise<T>,
+): Promise<{ ok: true; value: T } | { ok: false; message: string }> {
+  const path = join(projectRoot, '.coop', 'merge');
+  let started = false;
   try {
-    return await withFileLock(path, async () => {
+    const value = await withFileLock(path, async () => {
+      started = true;
       const beat = setInterval(() => {
         const at = new Date();
         void utimes(`${path}.lock`, at, at).catch(() => undefined);
       }, 5_000);
       beat.unref();
       try {
-        return await mergeUnderLock(project, taskId, options);
+        return await job();
       } finally {
         clearInterval(beat);
       }
     });
+    return { ok: true, value };
   } catch (error) {
-    if (!(error instanceof LockTimeoutError)) throw error;
+    if (started || !(error instanceof LockTimeoutError)) throw error;
     return {
       ok: false,
-      kind: 'refused',
-      message: 'Another merge is running in this project; try again when it has finished.',
+      message:
+        'Another merge or a check is running in this project; try again when it has finished.',
     };
   }
 }

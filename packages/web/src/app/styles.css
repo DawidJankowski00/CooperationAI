@@ -976,3 +976,90 @@ code {
 .work-mode-text {
   display: block;
 }
+
+/* Cockpit (CA-48) */
+.cockpit-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
+.cockpit-percent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  max-width: 420px;
+}
+
+/* What the last action did stays in sight wherever the task is on the page. */
+.cockpit-messages {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.cockpit-messages > * {
+  background: var(--card);
+}
+
+.cockpit-task {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--wait);
+  border-radius: 8px;
+  margin: 6px 0;
+}
+
+.cockpit-task.tone-ok {
+  border-left-color: var(--ok);
+}
+
+.cockpit-task.tone-warn {
+  border-left-color: var(--warn);
+}
+
+.cockpit-task.tone-work,
+.cockpit-task.tone-accent {
+  border-left-color: var(--accent);
+}
+
+.cockpit-task.tone-bad {
+  border-left-color: var(--bad);
+}
+
+.cockpit-task-head {
+  display: grid;
+  grid-template-columns: 70px 1fr auto;
+  gap: 4px 12px;
+  align-items: center;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.cockpit-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.cockpit-panel p {
+  margin: 4px 0 0;
+}
+
+.cockpit-panel .dispatch-prompt {
+  max-height: 160px;
+  overflow: auto;
+}
+
+.checks-output {
+  max-height: 320px;
+  overflow: auto;
+}

@@ -5,15 +5,10 @@ import {
   WORK_MODE_LABELS,
   workModePolicy,
   type Role,
-  type TaskStatus,
   type WorkMode,
 } from '@cooperationai/core/browser';
 
-/** What the owner can set directly: the same list as the core's SETTABLE_STATUSES (CA-44). */
-const SETTABLE_STATUSES = ['todo', 'in_progress', 'review', 'repair', 'done'] as const;
-type SettableStatus = (typeof SETTABLE_STATUSES)[number];
 import {
-  ApiError,
   type RunLogResponse,
   type RunRecord,
   type RunsSnapshot,
@@ -22,6 +17,9 @@ import {
 import { useApi, useLoad } from '../api/use-api.js';
 import { NotFound } from '../app/common.js';
 import { useI18n } from '../i18n/i18n.js';
+import { OpsMessages } from './OpsMessages.js';
+import { TaskActions } from './TaskActions.js';
+import { useTaskOps } from './use-task-ops.js';
 import { MarkdownBlocks, splitTaskBody } from './markdown.js';
 
 const FAMILIES = ['claude', 'gemini', 'gpt'] as const;
@@ -40,17 +38,7 @@ export function TaskPage() {
   const api = useApi();
   const { projectId = '', taskId = '' } = useParams();
   const [revision, setRevision] = useState(0);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [mergeOutput, setMergeOutput] = useState<string | null>(null);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [merging, setMerging] = useState(false);
-
-  const [assigneeInput, setAssigneeInput] = useState('');
-  const [reviewerFamilyInput, setReviewerFamilyInput] = useState('');
-  const [blockReason, setBlockReason] = useState('');
-  const [newStatus, setNewStatus] = useState<SettableStatus | ''>('');
-  const [statusReason, setStatusReason] = useState('');
+  const ops = useTaskOps(() => setRevision((r) => r + 1));
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editArea, setEditArea] = useState('');
@@ -75,14 +63,11 @@ export function TaskPage() {
     null,
   );
   const [runLog, setRunLog] = useState<RunLogResponse | null>(null);
-  const [stoppingRun, setStoppingRun] = useState(false);
   const key = `${projectId}:${taskId}`;
 
   useEffect(() => {
     if (loaded.state === 'ready' && loaded.data) {
       setSnapshot({ key, data: loaded.data });
-      setAssigneeInput(loaded.data.task.assignee ?? '');
-      setReviewerFamilyInput(loaded.data.task.reviewer_family ?? '');
     }
   }, [loaded, key]);
   useEffect(() => {
@@ -131,42 +116,6 @@ export function TaskPage() {
   const sections = splitTaskBody(rawBody);
   const isUntrusted = current.untrustedContent !== undefined;
 
-  const runAction = async (fn: () => Promise<void>, okMessage: string) => {
-    setBusy(true);
-    setActionError(null);
-    setMergeOutput(null);
-    setStatusMessage(null);
-    try {
-      await fn();
-      setStatusMessage(okMessage);
-      setRevision((r) => r + 1);
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : String(error));
-      if (error instanceof ApiError && error.output) setMergeOutput(error.output);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const onMerge = async () => {
-    setBusy(true);
-    setMerging(true);
-    setActionError(null);
-    setMergeOutput(null);
-    setStatusMessage(null);
-    try {
-      const res = await api.mergeTask(projectId, task.id);
-      setStatusMessage(t('task.merged', { sha: res.sha }));
-      setRevision((r) => r + 1);
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : String(error));
-      if (error instanceof ApiError && error.output) setMergeOutput(error.output);
-    } finally {
-      setMerging(false);
-      setBusy(false);
-    }
-  };
-
   const openEditor = () => {
     setEditTitle(task.title);
     setEditArea(task.area ?? '');
@@ -179,7 +128,7 @@ export function TaskPage() {
 
   const onSaveEdit = (event: FormEvent) => {
     event.preventDefault();
-    void runAction(async () => {
+    void ops.run('edit', async () => {
       await api.editTask(projectId, task.id, {
         title: editTitle.trim(),
         area: editArea.trim() || null,
@@ -195,7 +144,8 @@ export function TaskPage() {
         body: editBody,
       });
       setEditing(false);
-    }, t('task.saved'));
+      return t('task.saved');
+    });
   };
 
   const defaultRole: Role =
@@ -222,45 +172,6 @@ export function TaskPage() {
     workMode: current.workMode,
   });
 
-  const onCopyPrompt = async () => {
-    try {
-      await navigator.clipboard.writeText(promptText);
-      setStatusMessage(t('dispatch.promptCopied'));
-    } catch {
-      setActionError(t('about.copyFailed'));
-    }
-  };
-
-  const onStopRun = async (run: RunRecord) => {
-    setStoppingRun(true);
-    setActionError(null);
-    setStatusMessage(null);
-    try {
-      await api.stopRun(projectId, run.id);
-      setStatusMessage(t('runs.stopped', { id: run.id }));
-      setRevision((r) => r + 1);
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setStoppingRun(false);
-    }
-  };
-
-  const canAccept = task.status === 'proposed';
-  const canMerge = task.status === 'done' && !task.merged;
-  const canAssign = task.status === 'todo' && !task.merged;
-  const canReserveReviewer =
-    (task.status === 'in_progress' || task.status === 'review' || task.status === 'repair') &&
-    !task.merged;
-  const canRelease =
-    task.status === 'in_progress' ||
-    task.status === 'repair' ||
-    (task.status === 'review' && task.reviewer !== null);
-  const canBlock = task.status !== 'blocked' && !task.merged;
-  const canUnblock = task.status === 'blocked';
-  const canSetStatus = !task.merged && task.kind !== 'epic';
-  const statusOptions = SETTABLE_STATUSES.filter((s) => s !== task.status);
-
   return (
     <article className="task-page">
       <header className="task-header">
@@ -276,7 +187,7 @@ export function TaskPage() {
         </div>
         <div className="task-header-badges">
           <span className={`chip status-${state}`}>{t(`progress.state.${state}`)}</span>
-          <button type="button" onClick={() => void onCopyPrompt()}>
+          <button type="button" onClick={() => void ops.copy(promptText)}>
             {t('task.copyPrompt')}
           </button>
           <button type="button" onClick={openEditor} disabled={editing}>
@@ -285,25 +196,7 @@ export function TaskPage() {
         </div>
       </header>
 
-      {statusMessage && (
-        <p className="task-status-msg" role="status" aria-live="polite">
-          {statusMessage}
-        </p>
-      )}
-      {actionError && (
-        <p className="task-error-msg" role="alert">
-          {actionError}
-        </p>
-      )}
-      {mergeOutput && (
-        <section
-          className="merge-output-box"
-          role="region"
-          aria-label={t('task.mergeOutputHeading')}
-        >
-          <pre className="md-code">{mergeOutput}</pre>
-        </section>
-      )}
+      <OpsMessages ops={ops} />
 
       <section aria-labelledby="task-meta-heading">
         <h2 id="task-meta-heading">{t('task.metaHeading')}</h2>
@@ -376,188 +269,7 @@ export function TaskPage() {
 
       <section aria-labelledby="task-actions-heading" className="task-actions">
         <h2 id="task-actions-heading">{t('task.actionsHeading')}</h2>
-        <div className="task-action-row">
-          {canAccept && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                void runAction(() => api.acceptTask(projectId, task.id), t('task.accepted'))
-              }
-            >
-              {t('task.action.accept')}
-            </button>
-          )}
-
-          {canMerge && (
-            <button type="button" disabled={busy} onClick={() => void onMerge()}>
-              {merging ? t('task.action.merging') : t('task.action.merge')}
-            </button>
-          )}
-
-          {canAssign && (
-            <form
-              className="inline-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void runAction(
-                  () => api.assignTask(projectId, task.id, assigneeInput.trim() || null),
-                  t('task.assigned'),
-                );
-              }}
-            >
-              <label className="field">
-                <span>{t('task.action.assignLabel')}</span>
-                <select value={assigneeInput} onChange={(e) => setAssigneeInput(e.target.value)}>
-                  <option value="">{t('task.none')}</option>
-                  {agents.map((a) => (
-                    <option key={a.agentId} value={a.agentId}>
-                      {a.agentId}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="submit" disabled={busy}>
-                {t('task.action.assign')}
-              </button>
-            </form>
-          )}
-
-          {canReserveReviewer && (
-            <form
-              className="inline-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void runAction(
-                  () =>
-                    api.reserveReviewerFamily(
-                      projectId,
-                      task.id,
-                      reviewerFamilyInput.trim() || null,
-                    ),
-                  t('task.reviewerReserved'),
-                );
-              }}
-            >
-              <label className="field">
-                <span>{t('task.action.reviewerFamilyLabel')}</span>
-                <select
-                  value={reviewerFamilyInput}
-                  onChange={(e) => setReviewerFamilyInput(e.target.value)}
-                >
-                  <option value="">{t('task.none')}</option>
-                  {FAMILIES.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="submit" disabled={busy}>
-                {t('task.action.reserveReviewer')}
-              </button>
-            </form>
-          )}
-
-          {canRelease && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                void runAction(() => api.releaseTask(projectId, task.id), t('task.released'))
-              }
-            >
-              {t('task.action.release')}
-            </button>
-          )}
-
-          {canBlock && (
-            <form
-              className="inline-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!blockReason.trim()) return;
-                void runAction(async () => {
-                  await api.blockTask(projectId, task.id, blockReason.trim());
-                  setBlockReason('');
-                }, t('task.blocked'));
-              }}
-            >
-              <label className="field">
-                <span>{t('task.action.blockReasonLabel')}</span>
-                <input
-                  type="text"
-                  value={blockReason}
-                  onChange={(e) => setBlockReason(e.target.value)}
-                />
-              </label>
-              <button type="submit" disabled={busy || !blockReason.trim()}>
-                {t('task.action.block')}
-              </button>
-            </form>
-          )}
-
-          {canSetStatus && (
-            <form
-              className="inline-form"
-              data-set-status=""
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!newStatus) return;
-                const to = newStatus;
-                void runAction(
-                  async () => {
-                    await api.setTaskStatus(projectId, task.id, to, statusReason);
-                    setNewStatus('');
-                    setStatusReason('');
-                  },
-                  t('task.statusChanged', { id: task.id, status: t(`task.statusOption.${to}`) }),
-                );
-              }}
-            >
-              <label className="field">
-                <span>{t('task.action.setStatusLabel')}</span>
-                <select
-                  value={newStatus}
-                  onChange={(e) => setNewStatus(e.target.value as SettableStatus | '')}
-                >
-                  <option value="">—</option>
-                  {statusOptions.map((s) => (
-                    <option key={s} value={s}>
-                      {t(`task.statusOption.${s}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>{t('task.action.setStatusReason')}</span>
-                <input
-                  type="text"
-                  value={statusReason}
-                  onChange={(e) => setStatusReason(e.target.value)}
-                />
-              </label>
-              <button type="submit" disabled={busy || !newStatus}>
-                {t('task.action.setStatus')}
-              </button>
-            </form>
-          )}
-
-          {canUnblock && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                void runAction(
-                  () => api.unblockTask(projectId, task.id, 'todo' as TaskStatus),
-                  t('task.unblocked'),
-                )
-              }
-            >
-              {t('task.action.unblock')}
-            </button>
-          )}
-        </div>
+        <TaskActions projectId={projectId} task={task} agents={agents} ops={ops} />
       </section>
 
       {editing && (
@@ -602,7 +314,7 @@ export function TaskPage() {
               <textarea rows={10} value={editBody} onChange={(e) => setEditBody(e.target.value)} />
             </label>
             <div className="task-action-row">
-              <button type="submit" disabled={busy}>
+              <button type="submit" disabled={ops.busy !== null}>
                 {t('task.form.save')}
               </button>
               <button type="button" onClick={() => setEditing(false)}>
@@ -630,10 +342,15 @@ export function TaskPage() {
               {latestRun.status === 'running' && (
                 <button
                   type="button"
-                  disabled={stoppingRun}
-                  onClick={() => void onStopRun(latestRun)}
+                  disabled={ops.busy !== null}
+                  onClick={() =>
+                    void ops.run('stop', async () => {
+                      await api.stopRun(projectId, latestRun.id);
+                      return t('runs.stopped', { id: latestRun.id });
+                    })
+                  }
                 >
-                  {stoppingRun ? t('runs.stopping') : t('runs.stop')}
+                  {ops.busy === 'stop' ? t('runs.stopping') : t('runs.stop')}
                 </button>
               )}
             </div>

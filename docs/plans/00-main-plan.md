@@ -46,7 +46,7 @@ The promise, in one paragraph: *in any new or existing repository, one sentence 
 ## 2. How it works — overview
 
 ```
- owner ──► browser: http://127.0.0.1:4747  (About · Progress · Graph · Dispatch · Issues · Skills · Settings)
+ owner ──► browser: http://127.0.0.1:4747  (Cockpit · About · Progress · Graph · Dispatch · Issues · Skills · Settings)
                   │  REST + server-sent events
                   ▼
             coop serve  (one local process, all connected projects)

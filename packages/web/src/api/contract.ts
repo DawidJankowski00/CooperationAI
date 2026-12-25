@@ -30,6 +30,8 @@ import type {
  */
 export const API_BASE = '/api/v1';
 
+export type { WorkMode } from '@cooperationai/core';
+
 export interface ProjectSummary {
   id: string;
   name: string;
@@ -284,6 +286,17 @@ export interface WorktreeFailure {
   reason: string;
 }
 
+/** The project's checks run on demand (`GET /projects/:id/checks`, CA-48). */
+export interface ChecksState {
+  status: 'idle' | 'running' | 'passed' | 'failed' | 'stopped';
+  startedAt: string | null;
+  finishedAt: string | null;
+  commit: string | null;
+  current: string | null;
+  results: { command: string; exitCode: number; output: string }[];
+  message: string | null;
+}
+
 /** Auto-dispatch state (`GET /projects/:id/auto-dispatch`, CA-31). */
 export interface AutoDispatchStatus {
   enabled: boolean;
@@ -465,6 +478,10 @@ export interface ApiClient {
   ): Promise<{ removed: string[]; failed: WorktreeFailure[]; view: WorktreesView }>;
   /** Sets how strict the work is (CA-46): tests, reviews, merging. */
   setWorkMode(projectId: string, mode: WorkMode): Promise<WorkMode>;
+  /** The last run of the project's checks (CA-48); null for an unknown project. */
+  getChecks(projectId: string): Promise<ChecksState | null>;
+  startChecks(projectId: string): Promise<ChecksState>;
+  stopChecks(projectId: string): Promise<ChecksState>;
   /** Auto-dispatch state (CA-31); null for an unknown project. */
   getAutoDispatch(projectId: string): Promise<AutoDispatchStatus | null>;
   /** Turns auto-dispatch on or off (pause / resume) and sets its agents (CA-31). */

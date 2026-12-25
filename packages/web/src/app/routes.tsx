@@ -1,6 +1,7 @@
-import { Navigate, createBrowserRouter, useParams } from 'react-router';
+import { Navigate, createBrowserRouter, useLocation, useParams } from 'react-router';
 import { AboutPage } from '../about/AboutPage.js';
 import { useApi, useLoad } from '../api/use-api.js';
+import { CockpitPage } from '../cockpit/CockpitPage.js';
 import { useI18n } from '../i18n/i18n.js';
 import { DispatchPage } from '../dispatch/DispatchPage.js';
 import { GraphPage } from '../graph/GraphPage.js';
@@ -21,7 +22,7 @@ export function createRouter() {
       path: '/p/:projectId',
       element: <Layout />,
       children: [
-        { index: true, element: <Navigate to="about" replace /> },
+        { index: true, element: <FirstView /> },
         { path: 'about', element: <AboutPage /> },
         { path: 'progress', element: <ProgressPage /> },
         { path: 'graph', element: <GraphPage /> },
@@ -47,11 +48,21 @@ function FirstProject() {
     return <p role="alert">{t('app.error', { message: projects.message })}</p>;
   const first = projects.data[0];
   if (!first) return <p>{t('app.noProjects', { command: CONNECT_COMMAND })}</p>;
-  return <Navigate to={`/p/${encodeURIComponent(first.id)}/about`} replace />;
+  return <Navigate to={`/p/${encodeURIComponent(first.id)}`} replace />;
 }
 
-/** A view that does not exist (yet): back to the project's About page. */
+/** The cockpit. `/p/<id>/` becomes `/p/<id>`, or its link in the menu would not show as current. */
+function FirstView() {
+  const { pathname } = useLocation();
+  return pathname.endsWith('/') ? (
+    <Navigate to={pathname.replace(/\/+$/, '')} replace />
+  ) : (
+    <CockpitPage />
+  );
+}
+
+/** A view that does not exist (yet): back to the project's first page. */
 function UnknownView() {
   const { projectId = '' } = useParams();
-  return <Navigate to={`/p/${encodeURIComponent(projectId)}/about`} replace />;
+  return <Navigate to={`/p/${encodeURIComponent(projectId)}`} replace />;
 }
