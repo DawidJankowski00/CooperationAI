@@ -94,6 +94,34 @@ try {
     'coop serve lists the connected project',
     projects.some((p) => p.id === 'new-app'),
   );
+
+  // The background server of the desktop shortcut (CA-49), then stopped as the Settings page does.
+  const version = execSync(`"${coop}" --version`, { env, encoding: 'utf8' }).trim();
+  check('coop --version', /^\d+\.\d+\.\d+/.test(version), version);
+  const openAndStop = async () => {
+    const app = JSON.parse(
+      execSync(`"${coop}" app --no-open --json`, {
+        env,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'inherit'],
+      }),
+    );
+    const html = await (await globalThis.fetch(`${app.url}/`)).text();
+    const token = /name="coop-token" content="(\w+)"/.exec(html)?.[1] ?? '';
+    const stopped = await globalThis.fetch(`${app.url}/api/v1/app/stop`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-coop-token': token },
+      body: '{}',
+    });
+    return { ...app, stopped: stopped.ok };
+  };
+  const found = await openAndStop();
+  check('coop app finds the running server', !found.started && found.url === url && found.stopped);
+  const own = await openAndStop();
+  check(
+    'coop app starts a server in the background, which stops on request',
+    own.started && own.stopped,
+  );
 } catch (error) {
   check(
     'verification ran to the end',
