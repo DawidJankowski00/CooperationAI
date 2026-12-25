@@ -10,7 +10,7 @@
 - **Graph** — dependency graph coloured by state, critical path, epics, zoom/fit, click any task to open it.
 - **Dispatch** — ready tasks, file-overlap warnings, prompts to copy, **Open in app**, **Start** for CLI agents, **Auto-dispatch**, inbox for agent-proposed tasks, and planning prompts.
 - **Runs** — run history and metrics per agent and per task (duration, results, review rounds, tokens when reported).
-- **Settings** — the work mode of the project.
+- **Settings** — for this computer: the default folder for worktrees; for the project: work mode, its own worktree folder and the list of worktrees, run limit and permission flags, agents for auto-dispatch, approval of agents' tasks.
 
 ## Handing a task to an agent
 
@@ -27,9 +27,9 @@
 
    This creates `<repo>-wt\CA-07` on a new `<type>/<name>` branch with agent stubs, MCP configs and skills excluded from git. Agents work only in the task worktree and commit locally.
 
-   To keep worktrees elsewhere (for example on another drive), set the folder on **Dispatch → Worktrees**; it is kept for this computer only. "Also move the worktrees of open tasks" moves the existing ones with their uncommitted changes; `node_modules` is not moved, so install the dependencies again there.
+   To keep worktrees elsewhere (for example on another drive), set **Settings → This computer → Default folder for worktrees**: every project then gets `<folder>\<repo>-wt` there. A project can have its own folder instead (**This project → Worktrees**). Both are kept for this computer only. Changing the default moves nothing; to move existing worktrees, save the location on the project's settings. "Also move the worktrees of open tasks" moves the existing ones with their uncommitted changes; `node_modules` is not moved, so install the dependencies again there.
 
-   The same panel removes worktrees one by one or all unused ones (merged tasks and leftover folders). A worktree with uncommitted changes, an open task or a running agent is kept, and branches are never deleted.
+   The **Worktrees** panel also removes worktrees one by one or all unused ones (merged tasks and leftover folders). A worktree with uncommitted changes, an open task or a running agent is kept, and branches are never deleted.
 
 ## Work modes: how strict the work is
 
@@ -63,7 +63,7 @@ Only the owner merges tasks into `main` (in Turbo plus a handed-in task merges b
 
 ## Auto-dispatch (off by default)
 
-On **Dispatch → Auto-dispatch**, you can select allowed agents and turn auto-dispatch on/off (Pause / Resume). When on, it starts reviews first (strictly cross-family), then repairs (to the original author), then ready tasks by step without file overlaps — never exceeding `runs.maxParallel` and never merging automatically.
+On **Dispatch → Auto-dispatch**, you turn auto-dispatch on and off (Pause / Resume); the agents it may start are chosen on **Settings**. When on, it starts reviews first (strictly cross-family), then repairs (to the original author), then ready tasks by step without file overlaps — never exceeding `runs.maxParallel` and never merging automatically.
 
 ## Windows toast notifications and quiet hours
 

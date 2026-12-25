@@ -30,6 +30,8 @@ export const registryFileSchema = z
   .object({
     version: z.literal(1).default(1),
     projects: z.array(registryProjectSchema).default([]),
+    /** Where new worktrees of every project without its own folder go (CA-47). */
+    worktreesDir: z.string().min(1).optional(),
   })
   .superRefine((data, ctx) => {
     const seen = new Set<string>();
@@ -249,6 +251,25 @@ export async function updateRegisteredProject(
       else entry.worktreesDir = change.worktreesDir;
       await writeFileAtomic(filePath, `${JSON.stringify(registry, null, 2)}\n`);
       return entry;
+    },
+    options.lockOptions,
+  );
+}
+
+/** Changes settings of this machine that hold for every project (null clears one). */
+export async function updateMachineSettings(
+  change: { worktreesDir: string | null },
+  options: RegistryOptions = {},
+): Promise<void> {
+  const filePath = getRegistryPath(options);
+  await mkdir(dirname(filePath), { recursive: true });
+  await withFileLock(
+    filePath,
+    async () => {
+      const registry = await readRegistry(options);
+      if (change.worktreesDir === null) delete registry.worktreesDir;
+      else registry.worktreesDir = change.worktreesDir;
+      await writeFileAtomic(filePath, `${JSON.stringify(registry, null, 2)}\n`);
     },
     options.lockOptions,
   );

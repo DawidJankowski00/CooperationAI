@@ -15,7 +15,13 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isOurRulesCopy, renderRulesCopy } from '@cooperationai/adapters';
-import { mergeTask, openProject, parseTaskFile, setWorktreesDir } from '@cooperationai/core';
+import {
+  mergeTask,
+  openProject,
+  parseTaskFile,
+  setDefaultWorktreesDir,
+  setWorktreesDir,
+} from '@cooperationai/core';
 import { testProject, type TestProject } from '../test-project.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -362,6 +368,19 @@ describe('connect keeps the rules current', () => {
 });
 
 describe('coop worktree in a chosen folder (CA-45)', () => {
+  it('uses the default of the computer when the project has no folder of its own (CA-47)', async () => {
+    p = testProject();
+    p.task('CA-07', { title: 'Progress view' });
+    expect((await p.coop('connect')).code).toBe(0);
+    const disk = join(p.root, '..', 'default-disk');
+    await setDefaultWorktreesDir(disk, {
+      env: { COOP_CONFIG_DIR: join(p.root, '..', 'fake-config') },
+    });
+    const res = await p.coop('worktree', 'CA-07', '--branch', 'feat/progress-view', '--json');
+    expect(res.code).toBe(0);
+    expect((JSON.parse(res.out) as { path: string }).path).toBe(join(disk, 'demo-wt', 'CA-07'));
+  });
+
   it('creates it there, records the path, and merging removes the whole folder (DoD)', async () => {
     p = testProject();
     p.task('CA-07', { title: 'Progress view', status: 'done' });

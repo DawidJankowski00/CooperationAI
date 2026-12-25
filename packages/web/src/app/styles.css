@@ -770,7 +770,6 @@ code {
   background: var(--bg);
 }
 
-.inbox-settings,
 .plan-kind {
   display: flex;
   flex-direction: column;
@@ -824,19 +823,6 @@ code {
   font-size: 0.85rem;
   white-space: pre-wrap;
   word-break: break-word;
-}
-
-.runs-settings {
-  margin-top: 20px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 10px 14px;
-  background: var(--surface);
-}
-
-.runs-settings summary {
-  cursor: pointer;
-  font-weight: 600;
 }
 
 .runs-flags-fieldset {
@@ -908,11 +894,6 @@ code {
   background: var(--surface);
 }
 
-.auto-dispatch .check {
-  display: block;
-  padding: 2px 0;
-}
-
 .auto-dispatch-tick ul {
   margin: 4px 0 8px;
   padding-left: 20px;
@@ -947,13 +928,29 @@ code {
   font-weight: 500;
 }
 
-/* Worktrees (CA-45) */
-.worktrees-panel {
+/* Settings (CA-47) */
+.settings-panel {
   margin-top: 20px;
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 10px 14px;
   background: var(--surface);
+}
+
+/* A path or a list of flags needs the whole width. */
+.settings-panel .stack-form .field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.settings-panel .stack-form > button {
+  align-self: flex-start;
+}
+
+.settings-panel .check {
+  display: block;
+  padding: 2px 0;
 }
 
 .worktrees-panel code {

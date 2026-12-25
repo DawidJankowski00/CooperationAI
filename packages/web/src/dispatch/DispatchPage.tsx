@@ -7,11 +7,9 @@ import { useI18n } from '../i18n/i18n.js';
 import { InboxPanel } from './InboxPanel.js';
 import { PlanPanel } from './PlanPanel.js';
 import { AutoDispatchPanel } from './AutoDispatchPanel.js';
-import { WorktreesPanel } from './WorktreesPanel.js';
 import { defaultPairing, HandOff, type Pairing } from './HandOff.js';
 import { OpsMessages } from '../task/OpsMessages.js';
 import { useTaskOps } from '../task/use-task-ops.js';
-import { DISPATCH_ADAPTERS } from './prompts.js';
 
 export function DispatchPage() {
   const { t } = useI18n();
@@ -21,8 +19,6 @@ export function DispatchPage() {
   const [revision, setRevision] = useState(0);
   const [pairings, setPairings] = useState<Record<string, Pairing>>({});
   const ops = useTaskOps(() => setRevision((r) => r + 1));
-  const [maxParallelInput, setMaxParallelInput] = useState('2');
-  const [flagsByAgent, setFlagsByAgent] = useState<Record<string, string>>({});
 
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -59,12 +55,6 @@ export function DispatchPage() {
   useEffect(() => {
     if (loadedRuns.state === 'ready' && loadedRuns.data) {
       setRunsSnapshot({ projectId, data: loadedRuns.data });
-      setMaxParallelInput(String(loadedRuns.data.config.maxParallel));
-      const mapped: Record<string, string> = {};
-      for (const a of DISPATCH_ADAPTERS) {
-        mapped[a.id] = (loadedRuns.data.config.permissionFlags[a.id] ?? []).join(' ');
-      }
-      setFlagsByAgent(mapped);
     }
   }, [loadedRuns, projectId]);
 
@@ -106,26 +96,6 @@ export function DispatchPage() {
 
   const updatePairing = (taskId: string, next: Pairing) => {
     setPairings((prev) => ({ ...prev, [taskId]: next }));
-  };
-
-  const onSaveRunsSettings = async (event: FormEvent) => {
-    event.preventDefault();
-    await ops.run('settings', async () => {
-      const parsedMax = Number.parseInt(maxParallelInput, 10);
-      const permissionFlags: Record<string, string[]> = {};
-      for (const a of DISPATCH_ADAPTERS) {
-        const parts = (flagsByAgent[a.id] ?? '')
-          .split(/\s+/)
-          .map((s) => s.trim())
-          .filter(Boolean);
-        if (parts.length > 0) permissionFlags[a.id] = parts;
-      }
-      await api.setRunsConfig(projectId, {
-        ...(Number.isInteger(parsedMax) ? { maxParallel: parsedMax } : {}),
-        permissionFlags,
-      });
-      return t('runs.settingsSaved');
-    });
   };
 
   const onCreateTask = async (event: FormEvent) => {
@@ -312,42 +282,9 @@ export function DispatchPage() {
       </div>
 
       <AutoDispatchPanel projectId={projectId} revision={revision} />
-      <WorktreesPanel projectId={projectId} revision={revision} />
-
-      <details className="runs-settings">
-        <summary>{t('runs.settingsHeading')}</summary>
-        <form className="stack-form" onSubmit={(e) => void onSaveRunsSettings(e)}>
-          <label className="field">
-            <span>{t('runs.maxParallel')}</span>
-            <input
-              type="number"
-              min={1}
-              max={16}
-              value={maxParallelInput}
-              onChange={(e) => setMaxParallelInput(e.target.value)}
-            />
-          </label>
-          <fieldset className="runs-flags-fieldset">
-            <legend>{t('runs.permissionFlags')}</legend>
-            <p className="muted">{t('runs.permissionFlagsHint')}</p>
-            {DISPATCH_ADAPTERS.map((adapter) => (
-              <label key={adapter.id} className="field">
-                <span>{adapter.label}</span>
-                <input
-                  type="text"
-                  value={flagsByAgent[adapter.id] ?? ''}
-                  onChange={(e) =>
-                    setFlagsByAgent((prev) => ({ ...prev, [adapter.id]: e.target.value }))
-                  }
-                />
-              </label>
-            ))}
-          </fieldset>
-          <button type="submit" disabled={ops.busy !== null}>
-            {t('runs.saveSettings')}
-          </button>
-        </form>
-      </details>
+      <p>
+        <Link to={`/p/${encodeURIComponent(projectId)}/settings`}>{t('dispatch.toSettings')}</Link>
+      </p>
     </article>
   );
 }

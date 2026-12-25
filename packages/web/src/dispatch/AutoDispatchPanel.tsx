@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import type { AutoDispatchStatus } from '../api/contract.js';
 import { useApi, useLoad } from '../api/use-api.js';
 import { useI18n } from '../i18n/i18n.js';
@@ -11,8 +12,8 @@ interface AutoDispatchPanelProps {
 }
 
 /**
- * Auto-dispatch on Dispatch (main plan §13, CA-31): off by default; the owner picks the agents it
- * may start, turns it on, pauses it, and sees what waits and why. It never merges.
+ * Auto-dispatch on Dispatch (main plan §13, CA-31): off by default; the owner turns it on, pauses
+ * it, and sees what waits and why. The agents it may start are picked on Settings. It never merges.
  */
 export function AutoDispatchPanel({ projectId, revision }: AutoDispatchPanelProps) {
   const { t } = useI18n();
@@ -28,17 +29,14 @@ export function AutoDispatchPanel({ projectId, revision }: AutoDispatchPanelProp
     if (loaded.state === 'ready' && loaded.data) setSnapshot({ projectId, data: loaded.data });
   }, [loaded, projectId]);
   const [busy, setBusy] = useState(false);
-  /** The agents the owner just picked, shown while saving; dropped when saving fails. */
-  const [savingAgents, setSavingAgents] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const auto = snapshot?.projectId === projectId ? snapshot.data : null;
   if (!auto) return null;
 
-  const save = async (change: { enabled?: boolean; agents?: string[] }) => {
+  const save = async (change: { enabled: boolean }) => {
     setBusy(true);
     setError(null);
-    setSavingAgents(change.agents ?? null);
     try {
       const next = await api.setAutoDispatch(projectId, change);
       setSnapshot({ projectId, data: next });
@@ -46,14 +44,16 @@ export function AutoDispatchPanel({ projectId, revision }: AutoDispatchPanelProp
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setSavingAgents(null);
       setBusy(false);
     }
   };
-  const toggleAgent = (agentId: string, on: boolean) =>
-    void save({
-      agents: on ? [...auto.agents, agentId] : auto.agents.filter((a) => a !== agentId),
-    });
+  const label = (id: string) => {
+    const name = DISPATCH_ADAPTERS.find((a) => a.id === id)?.label ?? id;
+    const skipped = auto.skippedAgents.find((s) => s.agentId === id);
+    return skipped
+      ? `${name} (${t('autoDispatch.agentSkipped', { reason: skipped.reason })})`
+      : name;
+  };
   const tick = auto.lastTick;
 
   return (
@@ -64,29 +64,14 @@ export function AutoDispatchPanel({ projectId, revision }: AutoDispatchPanelProp
         <strong>{auto.enabled ? t('autoDispatch.on') : t('autoDispatch.off')}</strong>
       </p>
 
-      <fieldset className="runs-flags-fieldset">
-        <legend>{t('autoDispatch.agents')}</legend>
-        {DISPATCH_ADAPTERS.map((adapter) => {
-          const skipped = auto.skippedAgents.find((s) => s.agentId === adapter.id);
-          return (
-            <label key={adapter.id} className="check">
-              <input
-                type="checkbox"
-                checked={(savingAgents ?? auto.agents).includes(adapter.id)}
-                disabled={busy}
-                onChange={(e) => toggleAgent(adapter.id, e.target.checked)}
-              />{' '}
-              {adapter.label}
-              {skipped && (
-                <span className="muted">
-                  {' — '}
-                  {t('autoDispatch.agentSkipped', { reason: skipped.reason })}
-                </span>
-              )}
-            </label>
-          );
-        })}
-      </fieldset>
+      <p>
+        {auto.agents.length === 0
+          ? t('autoDispatch.pickAgents')
+          : t('autoDispatch.agentsList', { agents: auto.agents.map(label).join(', ') })}{' '}
+        <Link to={`/p/${encodeURIComponent(projectId)}/settings`}>
+          {t('autoDispatch.changeAgents')}
+        </Link>
+      </p>
 
       <button
         type="button"
@@ -95,9 +80,6 @@ export function AutoDispatchPanel({ projectId, revision }: AutoDispatchPanelProp
       >
         {auto.enabled ? t('autoDispatch.pause') : t('autoDispatch.turnOn')}
       </button>
-      {!auto.enabled && auto.agents.length === 0 && (
-        <p className="muted">{t('autoDispatch.pickAgents')}</p>
-      )}
       {error && <p role="alert">{error}</p>}
 
       {auto.enabled && tick && (

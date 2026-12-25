@@ -1570,6 +1570,59 @@ describe('worktree location and removal (CA-45)', () => {
   });
 });
 
+describe('settings of the computer (CA-47)', () => {
+  it('sets the default worktree folder behind the token; a project without its own follows', async () => {
+    const { port, token } = await startTestServer();
+    const send = async (method: string, path: string, body?: unknown, auth = true) => {
+      const res = await rawHttp({
+        port,
+        path: `/api/v1${path}`,
+        method,
+        headers: {
+          'content-type': 'application/json',
+          ...(auth ? { 'x-coop-token': token } : {}),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      return { status: res.status, json: JSON.parse(res.body) };
+    };
+    const next = join(tempRoot, 'demo-repo-wt');
+    const disk = join(tempRoot, 'disk');
+    const inDisk = join(disk, 'demo-repo-wt');
+    expect((await send('GET', '/settings/computer')).json).toEqual({
+      worktreesDir: null,
+      freeBytes: null,
+    });
+    expect((await send('PUT', '/settings/computer', { worktreesDir: disk }, false)).status).toBe(
+      401,
+    );
+    expect((await send('PUT', '/settings/computer', {})).status).toBe(400);
+    const refused = await send('PUT', '/settings/computer', {
+      worktreesDir: join(projectDir, 'wt'),
+    });
+    expect(refused).toMatchObject({ status: 409 });
+    expect(refused.json.error).toContain('inside the project');
+    expect((await send('GET', '/projects/demo/worktrees')).json.folder).toBe(next);
+
+    const set = await send('PUT', '/settings/computer', { worktreesDir: disk });
+    expect(set).toMatchObject({ status: 200, json: { worktreesDir: disk } });
+    expect(set.json.freeBytes).toBeGreaterThan(0);
+    expect((await send('GET', '/projects/demo/worktrees')).json).toMatchObject({
+      dir: null,
+      folder: inDisk,
+      defaultFolder: inDisk,
+    });
+
+    const own = join(tempRoot, 'own');
+    await send('PUT', '/projects/demo/settings/worktrees', { dir: own });
+    expect((await send('GET', '/projects/demo/worktrees')).json).toMatchObject({
+      dir: own,
+      folder: join(own, 'demo-repo-wt'),
+      defaultFolder: inDisk,
+    });
+  });
+});
+
 describe('work mode (CA-46)', () => {
   it('is set only with the token, shown in about, and decides where a handed-in task goes', async () => {
     const { port, token } = await startTestServer();

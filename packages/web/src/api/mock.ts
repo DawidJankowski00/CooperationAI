@@ -766,6 +766,23 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
   const worktreesByProject = new Map<string, WorktreesView>(
     projects.map((p) => [p.id, mockWorktrees(p.id)]),
   );
+  let computerDir: string | null = null;
+  const computer = () => ({
+    worktreesDir: computerDir,
+    freeBytes: computerDir ? 800 * 1024 ** 3 : null,
+  });
+  const requireFullPath = (dir: string | null) => {
+    if (dir !== null && !/^([a-z]:[\\/]|\/)/i.test(dir))
+      throw new ApiError(`Give a full path (for example D:\\worktrees), not "${dir}".`, 409);
+  };
+  /** Where the example worktrees go: the project's own folder, the default one, or none. */
+  const placeWorktrees = (view: WorktreesView) => {
+    const under = (dir: string) => `${dir.replace(/[\\/]+$/, '')}\\CooperationAI-wt`;
+    view.defaultFolder = computerDir ? under(computerDir) : 'C:\\dev\\CooperationAI-wt';
+    view.defaultFreeBytes = computerDir ? 800 * 1024 ** 3 : 12 * 1024 ** 3;
+    view.folder = view.dir ? under(view.dir) : view.defaultFolder;
+    view.freeBytes = view.dir ? 500 * 1024 ** 3 : view.defaultFreeBytes;
+  };
   const modeByProject = new Map<string, WorkMode>(projects.map((p) => [p.id, p.workMode]));
   let checksState: ChecksState = {
     status: 'idle',
@@ -1348,20 +1365,23 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
         permissionFlags: { ...next.permissionFlags },
       });
     },
+    getComputerSettings: () => Promise.resolve(computer()),
+    setComputerSettings: async ({ worktreesDir }) => {
+      requireFullPath(worktreesDir);
+      computerDir = worktreesDir;
+      for (const view of worktreesByProject.values()) placeWorktrees(view);
+      return Promise.resolve(computer());
+    },
     getWorktrees: (projectId) => {
       const view = worktreesByProject.get(projectId);
       return Promise.resolve(view ? structuredClone(view) : null);
     },
-    setWorktreesDir: (projectId, { dir, moveExisting }) => {
+    setWorktreesDir: async (projectId, { dir, moveExisting }) => {
       const view = worktreesByProject.get(projectId);
-      if (!view) return Promise.reject(new ApiError('Project not found.', 404));
-      if (dir !== null && !/^([a-z]:[\\/]|\/)/i.test(dir))
-        return Promise.reject(
-          new ApiError(`Give a full path (for example D:\\worktrees), not "${dir}".`, 409),
-        );
+      if (!view) throw new ApiError('Project not found.', 404);
+      requireFullPath(dir);
       view.dir = dir;
-      view.folder = dir ? `${dir.replace(/[\\/]+$/, '')}\\CooperationAI-wt` : view.defaultFolder;
-      view.freeBytes = dir ? 500 * 1024 ** 3 : view.defaultFreeBytes;
+      placeWorktrees(view);
       const moved: { from: string; to: string }[] = [];
       if (moveExisting) {
         for (const w of view.worktrees) {

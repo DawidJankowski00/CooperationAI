@@ -15,7 +15,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { registerProject } from '../config/registry.js';
 import {
   freeBytes,
+  readDefaultWorktreesDir,
   readWorktreesDir,
+  readWorktreesSetting,
+  setDefaultWorktreesDir,
   setWorktreesDir,
   worktreesFolder,
 } from '../config/worktrees.js';
@@ -116,6 +119,66 @@ describe('worktree location (CA-45)', () => {
     const disk = join(temp, 'disk');
     await expect(setWorktreesDir(root, disk, registry())).rejects.toThrow('coop connect');
     expect(existsSync(disk)).toBe(false);
+  });
+});
+
+describe('default worktree location of the machine (CA-47)', () => {
+  it('is followed by a project without its own folder, not by one with it (DoD)', async () => {
+    const other = join(temp, 'other');
+    mkdirSync(other);
+    await registerProject({ path: root }, registry());
+    await registerProject({ path: other }, registry());
+    const own = join(temp, 'own');
+    await setWorktreesDir(other, own, registry());
+
+    const first = join(temp, 'disk-1');
+    expect(await setDefaultWorktreesDir(` ${first} `, registry())).toBe(first);
+    expect(existsSync(first)).toBe(true);
+    expect(await readDefaultWorktreesDir(registry())).toBe(first);
+    expect(await readWorktreesDir(root, registry())).toBe(first);
+    expect(await readWorktreesDir(other, registry())).toBe(own);
+    expect(await readWorktreesSetting(other, registry())).toEqual({ own, machine: first });
+
+    const second = join(temp, 'disk-2');
+    await setDefaultWorktreesDir(second, registry());
+    // Connecting a project again keeps the default.
+    await registerProject({ path: root }, registry());
+    expect(await readWorktreesDir(root, registry())).toBe(second);
+    expect(await readWorktreesDir(other, registry())).toBe(own);
+
+    // The own folder cleared: the default, and with none next to the repository.
+    await setWorktreesDir(other, null, registry());
+    expect(await readWorktreesDir(other, registry())).toBe(second);
+    expect(await setDefaultWorktreesDir(null, registry())).toBeNull();
+    expect(await readWorktreesDir(other, registry())).toBeNull();
+  });
+
+  it('is refused inside a connected project, and not used by one connected later around it', async () => {
+    await registerProject({ path: root }, registry());
+    const inside = join(root, 'wt');
+    await expect(setDefaultWorktreesDir(inside, registry())).rejects.toThrow(
+      'inside the project demo',
+    );
+    await expect(setDefaultWorktreesDir('wt', registry())).rejects.toThrow('Give a full path');
+    expect(existsSync(inside)).toBe(false);
+
+    const later = join(temp, 'later');
+    const dir = join(later, 'wt');
+    await setDefaultWorktreesDir(dir, registry());
+    await registerProject({ path: later }, registry());
+    expect(await readWorktreesDir(later, registry())).toBeNull();
+    expect(await readWorktreesDir(root, registry())).toBe(dir);
+  });
+
+  it('finds the leftovers in the default folder after the project got its own', async () => {
+    const machineDir = join(temp, 'disk');
+    const left = join(machineDir, 'demo-wt', 'CA-09');
+    mkdirSync(left, { recursive: true });
+    const list = await listTaskWorktrees(project, {
+      worktreesDir: join(temp, 'own'),
+      machineDir,
+    });
+    expect(list).toMatchObject([{ path: left, kind: 'leftover', unused: true }]);
   });
 });
 

@@ -340,7 +340,8 @@ export const pl: Messages = {
     'Każde zadanie powstaje we własnej kopii repozytorium. Wybierz, gdzie na tym komputerze mają być te foldery, i usuń już niepotrzebne.',
   'worktrees.folder': 'Nowe worktree trafiają do {folder}',
   'worktrees.free': 'wolne na tym dysku: {size}',
-  'worktrees.dirLabel': 'Folder na worktree (pełna ścieżka; puste = obok repozytorium)',
+  'worktrees.dirLabel':
+    'Własny folder tego projektu (pełna ścieżka; puste = domyślny tego komputera)',
   'worktrees.moveExisting': 'Przenieś też worktree otwartych zadań',
   'worktrees.moveHint':
     'Niezatwierdzone zmiany też się przeniosą, ale node_modules nie, więc zainstaluj tam zależności od nowa. Najpierw zamknij agentów, którzy w nich pracują.',
@@ -372,7 +373,11 @@ export const pl: Messages = {
     'Uruchamia gotowe zadania według kroków (nigdy dwóch o wspólnych plikach), daje każde review agentowi innej rodziny, a każdą poprawkę autorowi. Jedno zadanie na agenta, w limicie równoległych uruchomień. Nigdy nie scala.',
   'autoDispatch.on': 'Włączone: szuka pracy co kilka sekund.',
   'autoDispatch.off': 'Wyłączone.',
-  'autoDispatch.agents': 'Agenci, których może uruchamiać',
+  'autoDispatch.agentsList': 'Może uruchamiać: {agents}.',
+  'autoDispatch.changeAgents': 'Wybierz agentów w Ustawieniach',
+  'autoDispatch.settings': 'Agenci automatycznego przydzielania',
+  'autoDispatch.settingsIntro':
+    'Automatyczne przydzielanie uruchamia tylko zaznaczonych tu agentów. Włączasz je i wstrzymujesz na stronie „Przydział”.',
   'autoDispatch.agentSkipped': 'nie będzie uruchamiany: {reason}',
   'autoDispatch.turnOn': 'Włącz',
   'autoDispatch.pause': 'Wstrzymaj',
@@ -452,6 +457,19 @@ export const pl: Messages = {
   'skills.removed': 'Usunięto {name}.',
   'nav.settings': 'Ustawienia',
   'settings.title': 'Ustawienia',
+  'settings.computer': 'Ten komputer',
+  'settings.project': 'Ten projekt: {name}',
+  'dispatch.toSettings': 'Worktree, limit uruchomień i flagi uprawnień są w Ustawieniach',
+  'computer.worktrees': 'Domyślny folder na worktree',
+  'computer.worktreesIntro':
+    'Tu trafiają nowe worktree wszystkich projektów, do folderu z nazwą projektu. Projekt z własnym folderem (niżej) go nie używa. Istniejące worktree zostają na miejscu; żeby je przenieść, zapisz lokalizację w projekcie.',
+  'computer.none': 'Nie ustawiono: obok każdego repozytorium.',
+  'computer.folder': 'Teraz: {folder}',
+  'computer.dirLabel': 'Domyślny folder (pełna ścieżka; puste = obok każdego repozytorium)',
+  'computer.save': 'Zapisz domyślny folder',
+  'computer.clear': 'Obok każdego repozytorium',
+  'computer.saved': 'Domyślny folder na worktree: {folder}.',
+  'computer.savedNone': 'Nowe worktree będą trafiać obok każdego repozytorium.',
   'workMode.title': 'Tryb pracy',
   'workMode.intro':
     'Jak rygorystyczna jest praca w tym projekcie. Działa od razu dla agentów, którzy biorą, oddają albo przeglądają zadanie; zadania czekające już na review nadal je dostaną.',

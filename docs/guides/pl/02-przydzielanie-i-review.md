@@ -10,7 +10,7 @@
 - **Graf** — graf zależności z kolorami stanów, ścieżką krytyczną, epikami, zoom/dopasowanie i podglądem szczegółów po kliknięciu.
 - **Przydzielanie (Dispatch)** — gotowe zadania (`READY`), ostrzeżenia o nakładających się plikach, prompty do skopiowania, **Otwórz w aplikacji**, **Uruchom** dla agentów CLI, **Auto-przydzielanie**, skrzynka propozycji od agentów oraz prompty do planowania.
 - **Uruchomienia (Runs)** — historia uruchomień i metryki per agent i per zadanie (czas trwania, wyniki, rundy review, tokeny gdy narzędzie je raportuje).
-- **Ustawienia** — tryb pracy projektu.
+- **Ustawienia** — dla tego komputera: domyślny folder na worktree; dla projektu: tryb pracy, własny folder i lista worktree, limit uruchomień i flagi uprawnień, agenci automatycznego przydzielania, akceptacja zadań od agentów.
 
 ## Przekazywanie zadania agentowi
 
@@ -27,9 +27,9 @@
 
    Tworzy `<repo>-wt\CA-07` na nowej gałęzi `<type>/<name>` z wykluczonymi plikami instrukcji, MCP i skillami. Agenci pracują wyłącznie w worktree zadania i commitują lokalnie.
 
-   Jeśli worktree mają być gdzie indziej (np. na innym dysku), ustaw folder w **Dispatch → Worktree**; ustawienie dotyczy tylko tego komputera. „Przenieś też worktree otwartych zadań” przenosi istniejące razem z niezatwierdzonymi zmianami; `node_modules` się nie przenosi, więc zainstaluj tam zależności od nowa.
+   Jeśli worktree mają być gdzie indziej (np. na innym dysku), ustaw **Ustawienia → Ten komputer → Domyślny folder na worktree**: każdy projekt dostanie tam `<folder>\<repo>-wt`. Projekt może mieć zamiast tego własny folder (**Ten projekt → Worktree**). Oba ustawienia dotyczą tylko tego komputera. Zmiana domyślnego niczego nie przenosi; żeby przenieść istniejące worktree, zapisz lokalizację w ustawieniach projektu. „Przenieś też worktree otwartych zadań” przenosi istniejące razem z niezatwierdzonymi zmianami; `node_modules` się nie przenosi, więc zainstaluj tam zależności od nowa.
 
-   Ten sam panel usuwa worktree pojedynczo albo wszystkie nieużywane (scalone zadania i pozostałe foldery). Worktree z niezatwierdzonymi zmianami, otwartym zadaniem albo działającym agentem zostaje, a gałęzie nigdy nie są usuwane.
+   Panel **Worktree** usuwa też worktree pojedynczo albo wszystkie nieużywane (scalone zadania i pozostałe foldery). Worktree z niezatwierdzonymi zmianami, otwartym zadaniem albo działającym agentem zostaje, a gałęzie nigdy nie są usuwane.
 
 ## Tryby pracy: jak rygorystyczna jest praca
 
@@ -63,7 +63,7 @@ Tylko właściciel merguje zadania do `main` (w trybie Turbo plus oddane zadanie
 
 ## Auto-przydzielanie (domyślnie wyłączone)
 
-W panelu **Przydzielanie → Auto-przydzielanie** możesz wybrać dozwolonych agentów i włączać / pauzować automat. Włączony automat uruchamia najpierw review (wyłącznie innej rodziny modeli), potem naprawy (tylko do autora zadania), a na końcu gotowe zadania po krokach bez konfliktów plików — nigdy powyżej `runs.maxParallel` i nigdy bez automatycznego merge.
+W panelu **Przydzielanie → Auto-przydzielanie** włączasz i wstrzymujesz automat; agentów, których może uruchamiać, wybierasz w **Ustawieniach**. Włączony automat uruchamia najpierw review (wyłącznie innej rodziny modeli), potem naprawy (tylko do autora zadania), a na końcu gotowe zadania po krokach bez konfliktów plików — nigdy powyżej `runs.maxParallel` i nigdy bez automatycznego merge.
 
 ## Powiadomienia Windows (toast) i godziny ciszy
 

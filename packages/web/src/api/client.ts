@@ -33,6 +33,7 @@ import {
   type AutoDispatchStatus,
   type ChecksState,
   type WorktreesView,
+  type ComputerSettings,
   type RunsConfig,
   type RunHistory,
   type RunsSnapshot,
@@ -344,6 +345,13 @@ export function httpApi(fetcher: typeof fetch = fetch.bind(globalThis)): ApiClie
         fetcher,
       );
       return result.runs;
+    },
+    async getComputerSettings() {
+      const settings = await getJson<ComputerSettings>('/settings/computer', fetcher);
+      return settings ?? { worktreesDir: null, freeBytes: null };
+    },
+    setComputerSettings(change) {
+      return mutateJson<ComputerSettings>('PUT', '/settings/computer', change, fetcher);
     },
     getWorktrees(projectId) {
       return getJson<WorktreesView>(
