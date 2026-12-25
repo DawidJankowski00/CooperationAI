@@ -5,19 +5,19 @@ area: Core, server, web app
 kind: task
 parent:
 origin: owner
-status: review
+status: done
 assignee:
 author: claude-code
 author_family: claude
-reviewer:
-reviewer_family:
+reviewer: antigravity
+reviewer_family: gemini
 depends_on: [CA-46, CA-50]
 blocked_by: []
 files: [packages/core/src/config/**, packages/server/src/**, packages/web/**, docs/guides/**]
 estimate: 1d
 branch: feat/settings-page
 worktree: C:\dev\CooperationAI-wt\CA-47
-round: 0
+round: 1
 merged:
 issue:
 blocked_reason:
@@ -70,3 +70,22 @@ Known limits: CooperationAI 0.2.0 and older drops the default folder when it wri
 lint, format, typecheck, build ✔; vitest 50 files / 1200 tests ✔; Playwright 55/55 ✔ (run again after the last commit, which changes only CSS). The page was also looked at in Edge, in Polish.
 
 <!-- Review rounds are appended below by the reviewer: "## Review round N (agent, family)" -->
+
+## Review round 1 (antigravity, gemini)
+
+Verdict: **done**.
+
+- Reviewed `git diff 7a41577...HEAD` (commits `6293233`, `de0b566`, `675cf8b`) in `C:\dev\CooperationAI-wt\CA-47`.
+- Scope & correctness:
+  - Machine-level default `worktreesDir` stored in `projects.json`; `readWorktreesSetting` resolves `own ?? machine`, ignoring `machine` when a later-connected project encloses it; `setDefaultWorktreesDir` rejects paths inside any connected project; `listTaskWorktrees` also scans `machineDir` for leftover worktrees.
+  - `GET`/`PUT /api/v1/settings/computer` runs behind the global per-run token hook and broadcasts `config_changed` across all connected projects.
+  - `SettingsPage.tsx` consolidates "This computer" (`ComputerPanel`) and "This project" (`WorktreesPanel`, `RunsPanel`, `AutoAgentsPanel`, `AgentTasksPanel`), while Dispatch keeps only handing out work and links to Settings. PL and EN i18n strings and guides are complete and consistent.
+- Checks run in `C:\dev\CooperationAI-wt\CA-47` (`E2E_PORT=4347`):
+  - `pnpm lint`: 0 errors
+  - `pnpm format:check`: clean
+  - `pnpm typecheck`: 0 errors
+  - `pnpm exec vitest run --maxWorkers=4`: 50/50 files, 1200/1200 tests passed
+  - `pnpm build`: clean (`bundle:web` succeeded)
+  - `pnpm e2e`: 53/55 passed on the 8-worker run (all `settings.spec.ts`, `worktrees.spec.ts`, `auto-dispatch.spec.ts`, `plans.spec.ts` passed; 2 pre-existing live-server tests `cockpit.spec.ts:162` and `issues.spec.ts:50` timed out under 8-worker CPU load and passed 2/2 on re-run with `--workers=1`).
+- Sabotage repeated: changed `readWorktreesDir` in `packages/core/src/config/worktrees.ts` to return `own` instead of `own ?? machine` → `vitest run packages/core/src/worktrees/manage.test.ts -t "followed by a project"` failed (`exit 1`, `AssertionError: expected null to be "...\disk-1"`). Restored cleanly (`git status --short` empty).
+- Merge note: merge **CA-50** before **CA-47** (`feat/settings-page` is based on `CA-50`).

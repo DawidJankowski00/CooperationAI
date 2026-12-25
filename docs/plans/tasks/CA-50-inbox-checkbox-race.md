@@ -5,19 +5,19 @@ area: Web app
 kind: task
 parent:
 origin: agent:claude-code
-status: review
+status: done
 assignee:
 author: claude-code
 author_family: claude
-reviewer:
-reviewer_family:
+reviewer: antigravity
+reviewer_family: gemini
 depends_on: []
 blocked_by: []
 files: [packages/web/src/dispatch/InboxPanel.tsx, packages/web/src/dispatch/AutoDispatchPanel.tsx, packages/web/e2e/plans.spec.ts]
 estimate: 0.5d
 branch: fix/inbox-checkboxes
 worktree: C:\dev\CooperationAI-wt\CA-50
-round: 0
+round: 1
 merged:
 issue:
 blocked_reason:
@@ -61,3 +61,12 @@ Found while checking CA-46: `plans.spec.ts:25` fails 6/6 when run alone, on `mai
 `plans.spec.ts:25 --workers=1 --repeat-each=6` 6/6 ✔ (was 0/6); lint, format, typecheck, build ✔; vitest 49 files / 1150 tests ✔; Playwright 47/47 ✔. The branch starts before the merge of CA-48; the merge of the two is checked on the branch of CA-47, which contains this one.
 
 <!-- Review rounds are appended below by the reviewer: "## Review round N (agent, family)" -->
+
+## Review round 1 (antigravity, gemini)
+
+Verdict: **done**. Reviewed `git diff main...HEAD` (commit `b166e60`, 3 files) against Scope, Definition of done, and `AGENTS.md`.
+
+- `InboxPanel.tsx` (`saving`) and `AutoDispatchPanel.tsx` (`savingAgents`) show the newly toggled checkbox value immediately while the save request is in flight, commit the server response into `snapshot` on success, and clear the optimistic state on error so the checkbox reverts to the saved value alongside the error alert.
+- `plans.spec.ts` adds live-server tests for both panels holding the save response to assert the optimistic checked state, reverting on HTTP error, and persisting on retry across reload.
+- **Checks (in `C:\dev\CooperationAI-wt\CA-50`):** `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm build` all green; `playwright test e2e/plans.spec.ts e2e/auto-dispatch.spec.ts` 6/6 passed; DoD check `playwright test e2e/plans.spec.ts:25 --workers=1 --repeat-each=6` **6/6 passed** in 44.6 s.
+- No blocking findings.
