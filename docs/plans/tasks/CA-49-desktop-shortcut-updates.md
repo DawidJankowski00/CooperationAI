@@ -18,7 +18,7 @@ estimate: 1d
 branch: feat/shortcut-and-updates
 worktree: C:\dev\CooperationAI-wt\CA-49
 round: 1
-merged:
+merged: 55198ea
 issue:
 blocked_reason:
 ---
