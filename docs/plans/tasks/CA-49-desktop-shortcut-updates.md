@@ -5,19 +5,19 @@ area: CLI, server, web app
 kind: task
 parent:
 origin: owner
-status: review
+status: done
 assignee:
 author: claude-code
 author_family: claude
-reviewer:
-reviewer_family:
+reviewer: antigravity
+reviewer_family: gemini
 depends_on: [CA-47, CA-48]
 blocked_by: []
 files: [packages/cli/src/**, packages/server/src/**, packages/web/**, docs/guides/**]
 estimate: 1d
 branch: feat/shortcut-and-updates
 worktree: C:\dev\CooperationAI-wt\CA-49
-round: 0
+round: 1
 merged:
 issue:
 blocked_reason:
@@ -76,3 +76,23 @@ Not checked: a real double click on the shortcut and the Edge window (tests must
 lint, format, typecheck, build ✔; vitest 52 files / 1236 tests ✔; Playwright 59/59 ✔ (before the last commit, which changes only a vitest file).
 
 <!-- Review rounds are appended below by the reviewer: "## Review round N (agent, family)" -->
+
+## Review round 1 (antigravity, gemini)
+
+Verdict: **done**.
+
+- Reviewed commits `82b9694`, `d3de167`, `b7aed48`, `e33a9db` (`git diff main...HEAD`, 29 files) in `C:\dev\CooperationAI-wt\CA-49`.
+- Scope & correctness:
+  - `coop app [--no-open]` (`packages/cli/src/app.ts`) verifies `server.json` strictly against `127.0.0.1` + matching random `id` on `/api/v1/health`, guards concurrent starts with a file lock, spawns `coop serve` detached with output in `server.log`, and opens Edge/Chrome in `--app=` mode (fallback: default browser).
+  - `coop shortcut [--remove]` (`packages/cli/src/shortcut.ts`) passes all paths via environment variables to PowerShell (no code injection), refuses `_npx` temporary paths, refuses to overwrite/remove foreign shortcuts, generates the `.ico` into configDir, and respects `COOP_DESKTOP_DIR` (always set in `testProject` and `app.test.ts`, never touching the real desktop).
+  - `coop --version` / `-v` (`packages/cli/src/run.ts`) prints the `cooperationai` package version (text or `--json`).
+  - `UpdateChecker` (`packages/server/src/updates/index.ts`) queries `https://registry.npmjs.org/cooperationai/latest` at most once per 24 h (including failed attempts) with only an `accept` header, validates plain `x.y.z`, skips checks when `version` is `null` or disabled, and `needsConnect` flags only missing or older CooperationAI-managed rules files.
+  - `GET /api/v1/app`, `PUT /api/v1/settings/updates`, and `POST /api/v1/app/stop` (behind the per-run token hook, returning `409` when active runs exist unless `force: true`) are wired cleanly to `AppPanel.tsx`, `Layout.tsx` (`UpdateNotice`), and `last-project.ts`, with complete PL/EN i18n and guides.
+- Checks run in `C:\dev\CooperationAI-wt\CA-49` (`E2E_PORT=4349`):
+  - `pnpm lint`: 0 errors
+  - `pnpm format:check`: clean
+  - `pnpm typecheck`: 0 errors
+  - `pnpm exec vitest run --maxWorkers=4`: 52/52 files, 1236/1236 tests passed
+  - `pnpm build`: clean (`bundle:web` succeeded)
+  - `pnpm --filter @cooperationai/web exec playwright test --workers=4`: 59/59 passed
+- Sabotage repeated: removed `!state.enabled` guard in `UpdateChecker.isDue` (`packages/server/src/updates/index.ts`) → `vitest run packages/server/src/updates/updates.test.ts -t "asks nothing when turned off"` failed (`SABOTAGE_EXIT=1`, fetched `0.3.0` while disabled). Restored cleanly (`git status --short` empty).
