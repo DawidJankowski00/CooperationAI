@@ -25,6 +25,10 @@
 
    Tworzy `<repo>-wt\CA-07` na nowej gałęzi `<type>/<name>` z wykluczonymi plikami instrukcji, MCP i skillami. Agenci pracują wyłącznie w worktree zadania i commitują lokalnie.
 
+   Jeśli worktree mają być gdzie indziej (np. na innym dysku), ustaw folder w **Dispatch → Worktree**; ustawienie dotyczy tylko tego komputera. „Przenieś też worktree otwartych zadań” przenosi istniejące razem z niezatwierdzonymi zmianami; `node_modules` się nie przenosi, więc zainstaluj tam zależności od nowa.
+
+   Ten sam panel usuwa worktree pojedynczo albo wszystkie nieużywane (scalone zadania i pozostałe foldery). Worktree z niezatwierdzonymi zmianami, otwartym zadaniem albo działającym agentem zostaje, a gałęzie nigdy nie są usuwane.
+
 ## Zasada review innej rodziny modeli
 
 - Każde zadanie przechodzi cykl `todo → in_progress → review → done` (z maksymalnie jedną rundą `repair`, zanim trafi do `blocked` po decyzję właściciela).

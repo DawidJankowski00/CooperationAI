@@ -11,6 +11,7 @@ export * from './planning/index.js';
 export * from './skills/index.js';
 export * from './github/index.js';
 export * from './merge/index.js';
+export * from './worktrees/index.js';
 
 /** Package name, used by the workspace smoke tests. */
 export const packageName = '@cooperationai/core';

@@ -26,6 +26,14 @@ import {
   scopeChecklist,
   toolOf,
   SETTABLE_STATUSES,
+  freeBytes,
+  listTaskWorktrees,
+  moveTaskWorktrees,
+  readWorktreesDir,
+  RegistryError,
+  removeTaskWorktrees,
+  setWorktreesDir,
+  worktreesFolder,
   type Actor,
 } from '@cooperationai/core';
 import { NotificationService, type NotificationServiceOptions } from './notify/service.js';
@@ -119,6 +127,18 @@ const blockBody = z.object({
 const unblockBody = z.object({
   to: z.enum(['todo', 'in_progress', 'review', 'repair', 'done']),
 });
+
+const worktreesBody = z.object({
+  /** Full path of the folder for new worktrees; null = next to the repository. */
+  dir: z.string().max(1000).nullable(),
+  /** Also move the worktrees of open tasks there. */
+  moveExisting: z.boolean().default(false),
+});
+
+const removeWorktreesBody = z.union([
+  z.strictObject({ paths: z.array(z.string().min(1).max(1000)).min(1).max(500) }),
+  z.strictObject({ unused: z.literal(true) }),
+]);
 
 const statusBody = z.object({
   to: z.enum(SETTABLE_STATUSES),
@@ -459,6 +479,93 @@ export function createServer(options: ServerOptions = {}): CoopServer {
       },
     );
   }
+
+  // Worktrees (CA-45): where they go on this machine (kept in the machine registry), the list,
+  // moving them to the chosen folder and removing the ones no longer needed.
+  const manageOptions = async (project: ServerProject) => ({
+    worktreesDir: await readWorktreesDir(project.root, store.registryOptions),
+    busyPaths: runs
+      .listRuns(project)
+      .filter((r) => r.status === 'running')
+      .map((r) => r.cwd),
+    now: now(),
+  });
+  const worktreesView = async (project: ServerProject) => {
+    const options = await manageOptions(project);
+    const folder = worktreesFolder(project.root, options.worktreesDir);
+    const defaultFolder = worktreesFolder(project.root);
+    const [free, defaultFree, worktrees] = await Promise.all([
+      freeBytes(folder),
+      freeBytes(defaultFolder),
+      listTaskWorktrees(project, options),
+    ]);
+    return {
+      dir: options.worktreesDir,
+      folder,
+      freeBytes: free,
+      defaultFolder,
+      defaultFreeBytes: defaultFree,
+      worktrees,
+    };
+  };
+  /** One move or removal at a time per project: both walk the same folders. */
+  const worktreeJobs = new Set<string>();
+  const worktreeJob = async <T>(projectId: string, job: () => Promise<T>): Promise<T> => {
+    if (worktreeJobs.has(projectId))
+      throw new ServerActionError(409, 'Worktrees are being moved or removed now; wait a moment.');
+    worktreeJobs.add(projectId);
+    try {
+      return await job();
+    } finally {
+      worktreeJobs.delete(projectId);
+    }
+  };
+
+  app.get<{ Params: { id: string } }>('/api/v1/projects/:id/worktrees', async (request, reply) => {
+    const project = await requireProject(request.params.id, reply);
+    if (!project) return;
+    return worktreesView(project);
+  });
+
+  app.put<{ Params: { id: string } }>(
+    '/api/v1/projects/:id/settings/worktrees',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(worktreesBody, request.body);
+      const move = await worktreeJob(project.id, async () => {
+        try {
+          await setWorktreesDir(project.root, body.dir, store.registryOptions);
+        } catch (error) {
+          if (error instanceof RegistryError) throw new ServerActionError(409, error.message);
+          throw error;
+        }
+        return body.moveExisting
+          ? moveTaskWorktrees(project, await manageOptions(project))
+          : { moved: [], failed: [] };
+      });
+      hub.emit(project.id, 'config_changed', { projectId: project.id, at: now().toISOString() });
+      return { ...move, view: await worktreesView(project) };
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/projects/:id/worktrees/remove',
+    async (request, reply) => {
+      const project = await requireProject(request.params.id, reply);
+      if (!project) return;
+      const body = parseBody(removeWorktreesBody, request.body);
+      const result = await worktreeJob(project.id, async () =>
+        removeTaskWorktrees(
+          project,
+          'paths' in body ? { paths: body.paths } : 'unused',
+          await manageOptions(project),
+        ),
+      );
+      hub.emit(project.id, 'config_changed', { projectId: project.id, at: now().toISOString() });
+      return { ...result, view: await worktreesView(project) };
+    },
+  );
 
   app.put<{ Params: { id: string } }>(
     '/api/v1/projects/:id/settings/agent-tasks',

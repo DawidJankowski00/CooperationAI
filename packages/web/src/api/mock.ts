@@ -16,6 +16,7 @@ import {
   type RunHistory,
   type RunRecord,
   type AutoDispatchStatus,
+  type WorktreesView,
   type RunsConfig,
   type TaskDetailSnapshot,
 } from './contract.js';
@@ -586,6 +587,51 @@ const INITIAL_MOCK_ISSUES: Record<string, IssueItem[]> = {
   'demo-shop': [],
 };
 
+/** Example worktrees (CA-45): one in work, one of a merged task, one leftover folder. */
+function mockWorktrees(projectId: string): WorktreesView {
+  const folder = 'C:\\dev\\CooperationAI-wt';
+  const base = {
+    dir: null,
+    folder,
+    freeBytes: 12 * 1024 ** 3,
+    defaultFolder: folder,
+    defaultFreeBytes: 12 * 1024 ** 3,
+  };
+  if (projectId !== 'cooperationai') return { ...base, worktrees: [] };
+  return {
+    ...base,
+    worktrees: [
+      {
+        path: `${folder}\\CA-00`,
+        kind: 'leftover',
+        branch: null,
+        task: null,
+        removable: true,
+        unused: true,
+        reason: null,
+      },
+      {
+        path: `${folder}\\CA-01`,
+        kind: 'worktree',
+        branch: 'feat/task-files',
+        task: { id: 'CA-01', title: 'Task file format', status: 'done', merged: true },
+        removable: true,
+        unused: true,
+        reason: null,
+      },
+      {
+        path: `${folder}\\CA-02`,
+        kind: 'worktree',
+        branch: 'feat/graph',
+        task: { id: 'CA-02', title: 'Dependency graph', status: 'in_progress', merged: false },
+        removable: false,
+        unused: false,
+        reason: 'CA-02 is not merged yet (in_progress)',
+      },
+    ],
+  };
+}
+
 /** Example run history of the example project (CA-32): three runs on two tasks. */
 function mockRunHistory(projectId: string): RunHistory {
   if (projectId !== 'cooperationai') return { runs: [], byAgent: [], byTask: [] };
@@ -710,6 +756,9 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
   );
   const autoByProject = new Map<string, AutoDispatchStatus>(
     projects.map((p) => [p.id, { enabled: false, agents: [], skippedAgents: [], lastTick: null }]),
+  );
+  const worktreesByProject = new Map<string, WorktreesView>(
+    projects.map((p) => [p.id, mockWorktrees(p.id)]),
   );
   let nextMockId = 10;
   let nextRunSeq = 1;
@@ -1267,6 +1316,45 @@ export function mockApi(projects: readonly ProjectAbout[] = MOCK_PROJECTS): ApiC
       return Promise.resolve({
         maxParallel: next.maxParallel,
         permissionFlags: { ...next.permissionFlags },
+      });
+    },
+    getWorktrees: (projectId) => {
+      const view = worktreesByProject.get(projectId);
+      return Promise.resolve(view ? structuredClone(view) : null);
+    },
+    setWorktreesDir: (projectId, { dir, moveExisting }) => {
+      const view = worktreesByProject.get(projectId);
+      if (!view) return Promise.reject(new ApiError('Project not found.', 404));
+      if (dir !== null && !/^([a-z]:[\\/]|\/)/i.test(dir))
+        return Promise.reject(
+          new ApiError(`Give a full path (for example D:\\worktrees), not "${dir}".`, 409),
+        );
+      view.dir = dir;
+      view.folder = dir ? `${dir.replace(/[\\/]+$/, '')}\\CooperationAI-wt` : view.defaultFolder;
+      view.freeBytes = dir ? 500 * 1024 ** 3 : view.defaultFreeBytes;
+      const moved: { from: string; to: string }[] = [];
+      if (moveExisting) {
+        for (const w of view.worktrees) {
+          if (w.kind !== 'worktree' || w.task?.merged) continue;
+          const to = `${view.folder}\\${w.path.split('\\').pop() ?? ''}`;
+          if (to === w.path) continue;
+          moved.push({ from: w.path, to });
+          w.path = to;
+        }
+      }
+      return Promise.resolve({ moved, failed: [], view: structuredClone(view) });
+    },
+    removeWorktrees: (projectId, target) => {
+      const view = worktreesByProject.get(projectId);
+      if (!view) return Promise.reject(new ApiError('Project not found.', 404));
+      const goes = view.worktrees.filter((w) =>
+        'unused' in target ? w.unused : w.removable && target.paths.includes(w.path),
+      );
+      view.worktrees = view.worktrees.filter((w) => !goes.includes(w));
+      return Promise.resolve({
+        removed: goes.map((w) => w.path),
+        failed: [],
+        view: structuredClone(view),
       });
     },
     getAutoDispatch: (projectId) => {

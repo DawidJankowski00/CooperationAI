@@ -210,6 +210,11 @@ export class ProjectStore {
     return presence;
   }
 
+  /** The machine registry this store reads (tests point it at a temporary folder). */
+  get registryOptions(): RegistryOptions {
+    return this.options.registry ?? {};
+  }
+
   /** Lists all connected projects (inline options + available entries from the machine registry). */
   async listProjects(): Promise<ProjectSummary[]> {
     const entries = await this.resolveAllEntries();
