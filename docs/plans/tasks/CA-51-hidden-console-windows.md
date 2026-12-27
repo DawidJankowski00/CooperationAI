@@ -18,7 +18,7 @@ estimate: 0.5d
 branch: fix/hidden-console-windows
 worktree: C:\dev\CooperationAI-wt\CA-51
 round: 0
-merged:
+merged: 996d97d
 issue:
 blocked_reason:
 ---
