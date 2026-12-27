@@ -151,5 +151,5 @@ export function openBrowser(url: string): void {
       : process.platform === 'darwin'
         ? ['open', [url]]
         : ['xdg-open', [url]];
-  spawn(command, args, { detached: true, stdio: 'ignore' }).unref();
+  spawn(command, args, { detached: true, windowsHide: true, stdio: 'ignore' }).unref();
 }

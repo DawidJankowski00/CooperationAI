@@ -62,6 +62,7 @@ async function runGit(
       cwd,
       encoding: 'utf8',
       maxBuffer: 10 * 1024 * 1024,
+      windowsHide: true,
     });
     return { ok: true, stdout: stdout.trim(), stderr: stderr.trim(), exitCode: 0 };
   } catch (error) {
@@ -85,6 +86,7 @@ function runCheckCommand(
       cwd,
       env,
       shell: true,
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let output = '';

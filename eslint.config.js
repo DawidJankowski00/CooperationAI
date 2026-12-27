@@ -29,4 +29,21 @@ export default tseslint.config(
     plugins: { coop: { rules: { 'no-literal-ui-text': noLiteralUiText } } },
     rules: { 'coop/no-literal-ui-text': 'error' },
   },
+  {
+    // The server runs without a console: on Windows each console program it starts would open a
+    // terminal window of its own (CA-51).
+    files: ['packages/{core,adapters,server,mcp,cli}/src/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'CallExpression:matches([callee.name=/^(spawn|exec|execFile)(Sync|Async)?$/], [callee.callee.name="promisify"]):not(:has(Property[key.name="windowsHide"][value.value=true]))',
+          message:
+            'Pass `windowsHide: true`: without it Windows opens a terminal window for the program.',
+        },
+      ],
+    },
+  },
 );

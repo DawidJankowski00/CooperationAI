@@ -162,6 +162,7 @@ export function fetchRepoSkills(
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
       timeout: 120_000,
+      windowsHide: true,
     }).trim();
   try {
     const repo = join(dir, 'repo');

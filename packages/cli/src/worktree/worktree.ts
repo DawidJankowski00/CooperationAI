@@ -58,7 +58,12 @@ export interface WorktreeReport {
 const BRANCH = /^[a-z]+\/[a-z0-9][a-z0-9-]*$/;
 
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  execFileSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  }).trim();
 
 const nameOf = (title: string) =>
   title

@@ -50,6 +50,7 @@ export function findProjectRoot(start: string): string {
         cwd: start,
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
+        windowsHide: true,
       },
     ).trim();
     // git prints "C:/…" on Windows: resolve() gives the platform's own form.

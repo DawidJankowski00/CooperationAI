@@ -117,6 +117,7 @@ function resolveSafeWorkdir(projectRoot: string, worktree: string | null): strin
       cwd: projectRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
     });
     const wanted = normalizeForCompare(worktree);
     for (const line of out.split(/\r?\n/)) {
