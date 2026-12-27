@@ -152,6 +152,9 @@ export function appBrowser(
 /** Opens the page in its own window (Windows with Edge or Chrome), else in the default browser. */
 export function openAppWindow(url: string, env: NodeJS.ProcessEnv): void {
   const browser = process.platform === 'win32' ? appBrowser(env) : null;
-  if (browser) spawn(browser, [`--app=${url}`], { detached: true, stdio: 'ignore' }).unref();
-  else openBrowser(url);
+  if (browser) {
+    // `windowsHide` would hide the browser window itself.
+    // eslint-disable-next-line no-restricted-syntax
+    spawn(browser, [`--app=${url}`], { detached: true, stdio: 'ignore' }).unref();
+  } else openBrowser(url);
 }

@@ -20,6 +20,7 @@ async function git(
       cwd,
       encoding: 'utf8',
       maxBuffer: 32 * 1024 * 1024,
+      windowsHide: true,
     });
     return { ok: true, out: stdout.trimEnd(), err: '' };
   } catch (error) {

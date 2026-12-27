@@ -161,7 +161,10 @@ export class ChecksRunner {
 
 async function headOf(root: string): Promise<string | null> {
   try {
-    const { stdout } = await execFileAsync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root });
+    const { stdout } = await execFileAsync('git', ['rev-parse', '--short', 'HEAD'], {
+      cwd: root,
+      windowsHide: true,
+    });
     return stdout.trim() || null;
   } catch {
     return null;

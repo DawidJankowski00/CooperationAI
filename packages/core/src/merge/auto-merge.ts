@@ -28,6 +28,7 @@ async function uncommittedWork(task: Task): Promise<string | null> {
       cwd: worktree,
       encoding: 'utf8',
       maxBuffer: 10 * 1024 * 1024,
+      windowsHide: true,
     });
     const files = stdout.split(/\r?\n/).filter(Boolean);
     if (files.length === 0) return null;

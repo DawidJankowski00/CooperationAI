@@ -131,6 +131,7 @@ function readGitRepository(root: string): { url: string; defaultBranch: string |
       cwd: root,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
     }).trim();
     const url = normalizeRepoUrl(rawUrl);
     if (!url) return null;
@@ -140,6 +141,7 @@ function readGitRepository(root: string): { url: string; defaultBranch: string |
         cwd: root,
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
+        windowsHide: true,
       }).trim();
       defaultBranch = sym.replace(/^origin\//, '') || null;
     } catch {
@@ -149,6 +151,7 @@ function readGitRepository(root: string): { url: string; defaultBranch: string |
             cwd: root,
             encoding: 'utf8',
             stdio: ['ignore', 'pipe', 'ignore'],
+            windowsHide: true,
           }).trim() || null;
       } catch {
         defaultBranch = null;
